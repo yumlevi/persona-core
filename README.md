@@ -13,10 +13,10 @@
 
 Persona Core is a persistent AI agent runtime with scoped SQLite knowledge graphs, a Lumina web control panel, multi-channel gateways (Telegram, Slack, Discord), model/profile routing, local and remote tools, and a hot-reloadable plugin system.
 
-## Architecture
+## Memory Graph Explorer
 
 <p align="center">
-  <img src="assets/architecture.png" alt="Persona Ecosystem Architecture" width="100%">
+  <img src="assets/graph-explorer.png" alt="Persona Core Scoped Memory Graph Explorer" width="100%">
 </p>
 
 ## Highlights
