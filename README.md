@@ -1,6 +1,23 @@
+<p align="center">
+  <img src="assets/hero.png" alt="Persona Core — Persistent AI agent runtime with scoped SQLite knowledge graphs and Lumina WebUI" width="100%">
+</p>
+
+<p align="center">
+  <img alt="Node.js 22+" src="https://img.shields.io/badge/Node.js-22%2B-0b0d14?style=for-the-badge&logo=node.js&logoColor=34d399">
+  <img alt="SQLite Graphs" src="https://img.shields.io/badge/Memory-Scoped%20SQLite%20Graphs-0b0d14?style=for-the-badge&logo=sqlite&logoColor=38bdf8">
+  <img alt="Lumina OLED" src="https://img.shields.io/badge/UI-Lumina%20OLED-0b0d14?style=for-the-badge&logoColor=a855f7">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-Ready-0b0d14?style=for-the-badge&logo=docker&logoColor=22d3ee">
+</p>
+
 # Persona Core
 
 Persona Core is a persistent AI agent runtime with scoped SQLite knowledge graphs, a Lumina web control panel, multi-channel gateways (Telegram, Slack, Discord), model/profile routing, local and remote tools, and a hot-reloadable plugin system.
+
+## Architecture
+
+<p align="center">
+  <img src="assets/architecture.png" alt="Persona Ecosystem Architecture" width="100%">
+</p>
 
 ## Highlights
 
