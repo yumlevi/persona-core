@@ -1,0 +1,688 @@
+/* mobile-shell.css — applies ONLY when body.mobile-shell is set
+   (mobile-viewer.html). graph-viewer.html never loads this file.
+
+   Design rule: do NOT override SPORE's brand styling on chat. Bubbles,
+   composer, fonts, icons all stay as desktop renders them — Space
+   Grotesk body / mono-caps "send" "mic" labels / slate user chips /
+   paper assistant cards / 16px composer pill. The mobile shell only:
+
+     1. Adds a fixed top header and bottom tab bar (mobile chrome)
+     2. Adds a slide-in drawer (multi-graph picker, theme toggle,
+        switch-to-desktop)
+     3. Stretches chat rows to full width so bubbles align right/left
+        instead of collapsing to content width (desktop's flex column
+        align-self trick doesn't work in mobile container)
+     4. Hides desktop-shell-only artifacts (#util-bar, #right-panel,
+        #terminal-pane, #desktop-dock, etc.)
+     5. Renders graph + settings as placeholder views until N2 / N3
+        ship native versions
+*/
+
+/* ── Body reset ──
+   Don't override --font-body or --font-mono — desktop's Space Grotesk
+   + monospace ARE the SPORE brand identity, and the chat module
+   relies on them for the lowercase mono-caps "send"/"mic" treatment. */
+body.mobile-shell {
+  margin: 0; padding: 0;
+  width: 100vw;
+  height: 100vh; height: 100dvh;
+  overflow: hidden;
+  display: block !important;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ── Hide desktop-shell-only artifacts ──
+   Anything inside #app that doesn't carry chat content gets hidden.
+   Chat content (#chat-messages, #chat-input-area) is moved into the
+   mobile chat surface by mobile-shell.js. */
+body.mobile-shell #app,
+body.mobile-shell #util-bar,
+body.mobile-shell #desktop-dock,
+body.mobile-shell #mobile-nav,
+body.mobile-shell #legacy-stubs,
+body.mobile-shell #terminal-pane,
+body.mobile-shell #event-feed,
+body.mobile-shell #search,
+body.mobile-shell #ssh-modal-overlay,
+body.mobile-shell #right-panel,
+body.mobile-shell .collapse-tab,
+body.mobile-shell .resize-handle,
+body.mobile-shell .resize-handle-right,
+body.mobile-shell #chat-resize-handle,
+body.mobile-shell #chat-header,
+body.mobile-shell #util-bar-floating,
+body.mobile-shell #toast {
+  display: none !important;
+}
+body.mobile-shell #canvas { display: none !important; }
+body.mobile-shell #settings-pane,
+body.mobile-shell #settings-pane.open {
+  display: none !important;
+}
+
+/* ── Graph view layout ──
+   Three rows in #m-graph-view:
+     #m-g-topbar       create button + search + mode pills
+     #m-g-canvas-slot  fills middle (the d3 canvas moves in here)
+     #m-g-detail       bottom sheet, collapsed until a node is tapped */
+body.mobile-shell #m-graph-view {
+  flex-direction: column !important;
+  background: var(--bg);
+}
+
+/* Top toolbar (two rows) */
+#m-g-topbar {
+  flex-shrink: 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 10px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#m-g-toprow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#m-g-create-wrap { position: relative; flex: 0 0 auto; }
+#m-g-create-btn {
+  width: 38px; height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 22px; line-height: 1;
+  cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+#m-g-create-btn:active { background: var(--element); }
+#m-g-create-btn[aria-expanded="true"] {
+  background: var(--text-bright);
+  color: var(--bg);
+  border-color: var(--text-bright);
+}
+#m-g-create-menu {
+  position: absolute; top: calc(100% + 6px); left: 0;
+  min-width: 180px;
+  /* Defensive viewport clamp — `[+]` lives at the left edge so the menu
+     starts at left:0; without max-width it could push past the right
+     edge if items get long. */
+  max-width: calc(100vw - 24px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  padding: 4px;
+  z-index: 30;
+  display: none;
+}
+#m-g-create-menu.open { display: block; }
+.m-g-create-item {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: var(--font-body);
+  font-size: 0.84rem;
+  color: var(--text);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.m-g-create-item:active { background: var(--element); }
+#m-g-search-input {
+  flex: 1 1 auto;
+  height: 38px;
+  padding: 8px 14px;
+  font-size: 16px;
+  font-family: var(--font-body);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+  -webkit-appearance: none; appearance: none;
+  min-width: 0;
+}
+#m-g-search-input:focus {
+  border-color: var(--border-active);
+  box-shadow: 0 0 0 1px var(--border-active);
+}
+
+/* Mode pills row — desktop's #view-mode-bar buttons moved in here. */
+#m-g-mode-row {
+  display: flex; gap: 4px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+#m-g-mode-row::-webkit-scrollbar { display: none; }
+body.mobile-shell #m-g-mode-row button {
+  flex: 0 0 auto !important;
+  min-height: 32px !important;
+  padding: 6px 12px !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.62rem !important;
+  letter-spacing: 0.1em !important;
+  text-transform: lowercase !important;
+  border-radius: 16px !important;
+  border: 1px solid var(--border) !important;
+  background: var(--surface) !important;
+  color: var(--text-dim) !important;
+  cursor: pointer;
+  white-space: nowrap;
+}
+body.mobile-shell #m-g-mode-row button.active {
+  background: var(--text-bright) !important;
+  color: var(--bg) !important;
+  border-color: var(--text-bright) !important;
+}
+body.mobile-shell #m-g-mode-row #cv-pending-badge {
+  --cv-mode-accent: var(--accent2);
+  display: none !important;
+  align-items: center;
+  gap: 6px;
+  color: var(--cv-mode-accent) !important;
+  border-color: color-mix(in srgb, var(--cv-mode-accent) 35%, var(--border)) !important;
+  background: color-mix(in srgb, var(--cv-mode-accent) 9%, var(--surface)) !important;
+}
+[data-theme="light"] body.mobile-shell #m-g-mode-row #cv-pending-badge {
+  --cv-mode-accent: var(--accent3);
+}
+body.mobile-shell #m-g-mode-row #cv-pending-badge.cv-ready {
+  display: inline-flex !important;
+}
+body.mobile-shell #m-g-mode-row #cv-pending-badge[hidden] {
+  display: none !important;
+}
+body.mobile-shell #m-g-mode-row #cv-pending-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cv-mode-accent) 13%, transparent);
+}
+body.mobile-shell #m-g-mode-row #cv-pending-badge.cv-attention {
+  color: var(--cv-mode-accent) !important;
+  animation: cvModeNudge 1.45s cubic-bezier(.4,.05,.2,1) infinite;
+}
+body.mobile-shell #m-g-mode-row #cv-pending-badge.cv-attention::before {
+  animation: cvModePulse 1.7s ease-out infinite;
+}
+body.mobile-shell #m-g-mode-row #cv-pending-badge.cv-open {
+  background: var(--text-bright) !important;
+  border-color: var(--text-bright) !important;
+  color: var(--bg) !important;
+}
+
+/* Canvas slot — fills the gap between top bar and detail panel. */
+#m-g-canvas-slot {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+}
+body.mobile-shell #m-g-canvas-slot #canvas {
+  display: flex !important;
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  flex-direction: column !important;
+  background: var(--bg) !important;
+  border: none !important;
+}
+body.mobile-shell #m-g-canvas-slot #graph-svg {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  touch-action: none;
+}
+/* Hide in-canvas desktop chrome — replaced by mobile chrome above. */
+body.mobile-shell #m-g-canvas-slot #canvas-tabs,
+body.mobile-shell #m-g-canvas-slot #view-mode-bar,
+body.mobile-shell #m-g-canvas-slot #event-feed,
+body.mobile-shell #m-g-canvas-slot #event-log,
+body.mobile-shell #m-g-canvas-slot #event-log-toggle,
+body.mobile-shell #m-g-canvas-slot #code-viewer,
+body.mobile-shell #m-g-canvas-slot #controls,
+body.mobile-shell #m-g-canvas-slot #search {
+  display: none !important;
+}
+
+/* ── Alt-view modes inside #m-g-canvas-slot ──
+   The desktop layouts (graph.css ~158-260) expect a 720px+ canvas.
+   Override for phone width so list / typemap / work mode are usable. */
+
+/* List view: hide the desktop's right-hand detail pane and let the
+   aside (search + tree) fill 100%. Tapping a tree row already calls
+   selectNode → populates #panel-body → our MutationObserver opens
+   the bottom detail sheet, so users still get full node detail just
+   shaped for phone. */
+body.mobile-shell #m-g-canvas-slot #view-list-detail {
+  display: none !important;
+}
+body.mobile-shell #m-g-canvas-slot #view-list-aside {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+  border-right: none !important;
+}
+
+/* Type-map view: float the search across the top of the canvas slot. */
+body.mobile-shell #m-g-canvas-slot #view-typemap-search {
+  position: absolute !important;
+  top: 8px !important;
+  left: 8px !important;
+  right: 8px !important;
+  width: auto !important;
+}
+body.mobile-shell #m-g-canvas-slot #view-typemap-search input {
+  width: 100% !important;
+  font-size: 16px !important; /* iOS zoom-prevent */
+}
+
+/* Work view: trim the desktop's huge toolbar+body padding and force
+   inner grids into a single column. */
+body.mobile-shell #m-g-canvas-slot #view-work-toolbar {
+  padding: 8px 12px !important;
+}
+body.mobile-shell #m-g-canvas-slot #view-work-body {
+  padding: 14px 12px 18px 12px !important;
+}
+body.mobile-shell #m-g-canvas-slot #view-work-body [style*="grid-template-columns"],
+body.mobile-shell #m-g-canvas-slot #view-work-body .vw-grid,
+body.mobile-shell #m-g-canvas-slot #view-work-body .vw-row {
+  grid-template-columns: 1fr !important;
+}
+
+/* Strip the bleeding 4px webkit scrollbars desktop sets on the
+   moved/visible tree containers — let mobile use native overlay. */
+body.mobile-shell #panel-body::-webkit-scrollbar,
+body.mobile-shell #view-list-tree::-webkit-scrollbar,
+body.mobile-shell #view-list-detail::-webkit-scrollbar,
+body.mobile-shell #view-work-body::-webkit-scrollbar,
+body.mobile-shell #m-g-detail-body::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── Bottom detail panel ──
+     .collapsed: 52px handle row only
+     .open:      55vh; #panel-body content visible */
+#m-g-detail {
+  position: relative;
+  flex-shrink: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: height 0.22s ease;
+  will-change: height;
+}
+#m-g-detail.collapsed { height: 52px; }
+#m-g-detail.open { height: 55vh; max-height: 55vh; }
+#m-g-detail-handle {
+  flex-shrink: 0;
+  height: 52px;
+  display: flex; flex-direction: column;
+  align-items: stretch; justify-content: center;
+  padding: 4px 12px 6px;
+  cursor: pointer;
+  position: relative;
+}
+#m-g-detail-handle:active { background: var(--element); }
+#m-g-detail-grip {
+  width: 36px; height: 4px;
+  border-radius: 2px;
+  background: var(--text-muted);
+  opacity: 0.4;
+  margin: 0 auto 2px;
+  flex: 0 0 auto;
+}
+#m-g-detail-summary {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#m-g-detail-summary-label {
+  flex: 1 1 auto;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#m-g-detail.collapsed #m-g-detail-summary-label {
+  color: var(--text-dim);
+  font-style: italic;
+}
+#m-g-detail-close {
+  flex: 0 0 auto;
+  width: 28px; height: 28px;
+  border: none; background: transparent;
+  font-size: 20px; line-height: 1;
+  color: var(--text-dim);
+  cursor: pointer; border-radius: 6px;
+}
+#m-g-detail-close:active { background: var(--element); }
+#m-g-detail-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 12px 14px;
+}
+#m-g-detail.collapsed #m-g-detail-body { display: none; }
+body.mobile-shell #m-g-detail-body #panel-body {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+}
+/* Guard the moved editor's children from overflowing the ~370px
+   detail body. Inputs/textareas force-fit, edge / aspect rows clip
+   their text instead of bursting horizontally. */
+body.mobile-shell #m-g-detail-body input,
+body.mobile-shell #m-g-detail-body textarea,
+body.mobile-shell #m-g-detail-body select {
+  box-sizing: border-box !important;
+  max-width: 100% !important;
+  width: 100% !important;
+  font-size: 16px; /* iOS zoom-prevent on focus */
+}
+body.mobile-shell #m-g-detail-body .panel-row,
+body.mobile-shell #m-g-detail-body .edge-row,
+body.mobile-shell #m-g-detail-body .aspect-row,
+body.mobile-shell #m-g-detail-body .attr-row {
+  flex-wrap: wrap !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+}
+body.mobile-shell #m-g-detail-body * {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* ── Mobile views container ── */
+#m-views {
+  position: fixed;
+  top: 56px;
+  left: 0; right: 0;
+  bottom: calc(60px + env(safe-area-inset-bottom));
+  overflow: hidden;
+  background: var(--bg);
+}
+.m-view {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+body.mobile-shell.m-view-chat #m-chat-view,
+body.mobile-shell.m-view-graph #m-graph-view,
+body.mobile-shell.m-view-settings #m-settings-view {
+  display: flex;
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   CHAT VIEW — desktop bubbles, mobile layout
+   ──────────────────────────────────────────────────────────────────── */
+
+#m-chat-view {
+  background: var(--bg);
+}
+
+#m-chat-stream {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 12px 4px;
+  background: var(--bg);
+}
+
+/* The moved #chat-messages — give it the column layout it'd have on
+   desktop, no other styling overrides. */
+body.mobile-shell #m-chat-stream #chat-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: transparent !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: visible !important;
+  height: auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+/* ── Chat row layout ──
+   Desktop's chat.css does row alignment via
+     .chat-row.user { align-self: flex-end }
+     .chat-row.assistant { align-self: flex-start }
+   That collapses each row to its bubble's content width, which is
+   correct on desktop (centered chat panel ~600px) but on mobile it
+   means user bubbles end up tiny far-right blobs.
+
+   Mobile fix: stretch rows full-width, keep flex-direction so the
+   bubble lands on the right (user) or left (assistant) inside the row. */
+body.mobile-shell .chat-row {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  align-self: stretch !important;
+  margin: 4px 0;
+}
+body.mobile-shell .chat-msg.user,
+body.mobile-shell .chat-msg.assistant {
+  align-self: auto !important;
+  max-width: 78% !important;
+}
+body.mobile-shell .chat-msg.system {
+  align-self: center !important;
+  max-width: 92% !important;
+}
+
+/* Subagent + activity rows — keep slim. */
+body.mobile-shell #subagent-container {
+  flex-shrink: 0;
+  max-height: 80px; overflow-y: auto;
+  padding: 0 12px;
+}
+body.mobile-shell #agent-activity {
+  flex-shrink: 0;
+  padding: 4px 14px;
+}
+
+/* ── Composer ──
+   #chat-input-area is moved into #m-composer at boot. Desktop's pill
+   (#chat-text-row) styling stays — it already looks good and matches
+   the brand. We only sticky-position the composer at the bottom and
+   give the input a 16px font-size to defeat iOS's auto-zoom-on-focus. */
+#m-composer {
+  flex-shrink: 0;
+  padding: 8px 10px;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+body.mobile-shell #m-composer #chat-input-area {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+/* iOS zoom-prevention: any text input below 16px causes auto-zoom on
+   focus. Desktop's #chat-input is 0.82rem (~13px) which trips it. */
+body.mobile-shell #m-composer #chat-input {
+  font-size: 16px !important;
+  min-width: 0 !important;
+}
+body.mobile-shell #m-composer #chat-text-row {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+/* Touch tap-target floor on composer buttons — desktop has them at
+   28×28 / smaller, which is below the 44px platform minimum. Bump
+   without changing background, color, or font (keeps the brand). */
+body.mobile-shell #m-composer #chat-text-row #btn-attach,
+body.mobile-shell #m-composer #chat-text-row #btn-mic,
+body.mobile-shell #m-composer #chat-send,
+body.mobile-shell #m-composer #chat-stop {
+  min-height: 36px;
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   GRAPH PLACEHOLDER (kept for any code path that still expects it,
+   though N2 now renders the real list above)
+   ──────────────────────────────────────────────────────────────────── */
+.m-placeholder {
+  max-width: 320px;
+  display: flex; flex-direction: column;
+  align-items: center; gap: 14px;
+}
+.m-placeholder .m-placeholder-emoji { font-size: 48px; opacity: 0.7; }
+.m-placeholder h2 {
+  margin: 0; font-size: 1.05rem;
+  color: var(--text-bright);
+  font-family: var(--font-body);
+  font-weight: 500;
+}
+.m-placeholder p {
+  margin: 0; font-size: 0.82rem;
+  color: var(--text-dim);
+  font-family: var(--font-body);
+  line-height: 1.5;
+}
+.m-placeholder a.m-cta-link {
+  display: inline-flex; align-items: center; justify-content: center;
+  margin-top: 6px;
+  padding: 10px 18px;
+  background: var(--text-bright);
+  color: var(--bg);
+  border-radius: 12px;
+  text-decoration: none;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: lowercase;
+  font-weight: 500;
+  min-height: 40px;
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   SETTINGS PLACEHOLDER (uses same .m-placeholder block)
+   ──────────────────────────────────────────────────────────────────── */
+
+#m-settings-view {
+  padding: 24px;
+  align-items: center; justify-content: center;
+  text-align: center;
+  gap: 16px;
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   HEADER (fixed top) — uses --font-body so SPORE typography stands.
+   ──────────────────────────────────────────────────────────────────── */
+
+#m-header {
+  position: fixed; top: 0; left: 0; right: 0;
+  height: 56px;
+  padding: 0 4px;
+  padding-top: env(safe-area-inset-top);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  z-index: 100;
+}
+#m-header h1 {
+  flex: 1;
+  text-align: center;
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: lowercase;
+  color: var(--text-bright);
+}
+#m-header .m-header-spacer {
+  width: 44px; height: 44px;
+  flex: 0 0 44px;
+}
+#m-header button {
+  width: 44px; height: 44px;
+  border: none; background: transparent;
+  font-family: var(--font-body);
+  font-size: 18px;
+  color: var(--text);
+  cursor: pointer;
+  border-radius: 8px;
+}
+#m-header button:active { background: var(--element); }
+
+/* ────────────────────────────────────────────────────────────────────
+   BOTTOM TAB BAR — mono-caps lowercase to match the brand voice.
+   ──────────────────────────────────────────────────────────────────── */
+
+#m-tab-bar {
+  position: fixed; left: 0; right: 0;
+  bottom: 0;
+  height: 60px;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  display: flex;
+  z-index: 100;
+}
+#m-tab-bar button {
+  flex: 1;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 2px;
+  border: none; background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  padding: 6px 0;
+  transition: color 0.15s ease;
+  font-family: var(--font-mono);
+}
+#m-tab-bar button.active { color: var(--accent); }
+#m-tab-bar button:active { background: var(--element); }
+#m-tab-bar .m-tab-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 20px; line-height: 1;
+  font-family: var(--font-body);
+  width: 22px; height: 22px;
+}
+#m-tab-bar .m-tab-icon svg {
+  width: 20px; height: 20px;
+  display: block;
+}
+#m-tab-bar .m-tab-label {
+  font-size: 0.58rem;
+  letter-spacing: 0.16em;
+  text-transform: lowercase;
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   ONBOARDING WIZARD — full screen.
+   ──────────────────────────────────────────────────────────────────── */
+
+body.mobile-shell #onboarding-overlay { z-index: 200; }
+body.mobile-shell #onboarding-box {
+  width: 100vw; height: 100vh; height: 100dvh;
+  border-radius: 0;
+}

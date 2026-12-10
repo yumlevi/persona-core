@@ -1,0 +1,119 @@
+/* lumina-oled.css — optional true-black variant of the Lumina shell for OLED panels.
+   Active only when <html> has the class lumina-oled (set by scripts/lumina-theme.js from
+   the stored preference lumina:oled; toggled from the sidebar button beside the profile button or the command palette).
+   Loaded after lumina.css, widgets.css and artifacts.css. It changes surfaces only:
+   the prism canvas, its opacity per state and the living accent colours are untouched.
+
+   Part 1  tokens: every base surface goes to #000 so those pixels switch off
+   Part 2  the stage: no base tint under the prism
+   Part 3  panels that had a hardcoded grey fill in the three sheets above */
+
+/* ═══ Part 1: tokens ═══ */
+html.lumina-oled.lumina:root {
+  --lu-sidebar: #000000;
+  --lu-main: #000000;
+  --lu-elevated: #0a0a0d;
+  --lu-glass: rgba(0, 0, 0, 0.78);
+  --lu-composer: rgba(0, 0, 0, 0.9);
+  --lu-border: rgba(255, 255, 255, 0.10);
+  --lu-border-strong: rgba(255, 255, 255, 0.17);
+
+  --bg: #000000 !important; --surface: #000000 !important; --panel: #0a0a0d !important; --element: #121217 !important;
+  --border: rgba(255, 255, 255, 0.10) !important;
+  --graph-hair: rgba(255, 255, 255, 0.10) !important;
+  --graph-bg: #000000 !important; --graph-cream: #000000 !important;
+  --md-code-block-bg: rgba(0, 0, 0, 0.62) !important; --md-code-block-border: rgba(255, 255, 255, 0.10) !important;
+}
+
+/* ═══ Part 2: stage ═══ */
+html.lumina-oled.lumina-on #lu-main { background: #000000; }
+
+/* ═══ Part 3: hardcoded fills ═══ */
+
+/* from lumina.css */
+html.lumina-oled.lumina #onboarding-box { background: rgba(0, 0, 0, 0.82); }
+html.lumina-oled.lumina #onboarding-body input:not([type=checkbox]):not([type=radio]):not([type=range]),
+html.lumina-oled.lumina #onboarding-body select,
+html.lumina-oled.lumina #onboarding-body textarea { background: rgba(0, 0, 0, 0.55); }
+html.lumina-oled.lumina-on .lu-expand { background: rgba(10, 10, 13, 0.72); }
+@media (max-width: 639px), (max-width: 768px) and (max-aspect-ratio: 3/4) {
+  html.lumina-oled.lumina-on .lu-expand,
+  html.lumina-oled.lumina-on .lu-mob-search,
+  html.lumina-oled.lumina-on .lu-mob-new {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+}
+html.lumina-oled.lumina-on .lu-ghost { background: rgba(0, 0, 0, 0.55); }
+html.lumina-oled.lumina-on .lu-top-bookmark:not(.is-bookmarked) { background: rgba(0, 0, 0, 0.55); }
+html.lumina-oled.lumina-on .lu-live { background: rgba(0, 0, 0, 0.62); }
+html.lumina-oled.lumina-on .chat-row .chat-msg.user,
+html.lumina-oled.lumina-on .chat-msg.user { background: rgba(14, 14, 18, 0.82); }
+html.lumina-oled.lumina-on .chat-msg pre { background: rgba(0, 0, 0, 0.78); }
+html.lumina-oled.lumina-on .chat-msg table { background: rgba(0, 0, 0, 0.72); }
+html.lumina-oled.lumina-on .chat-tool-run { background: rgba(0, 0, 0, 0.72); }
+html.lumina-oled.lumina-on .chat-tool-event-raw { background: rgba(0, 0, 0, .5); }
+html.lumina-oled.lumina-on .sa-dock { background: rgba(0, 0, 0, 0.82); }
+html.lumina-oled.lumina-on .sa-panel-body { background: rgba(0, 0, 0, 0.58); }
+html.lumina-oled.lumina-on .chat-ask-user { background: rgba(0, 0, 0, 0.82); }
+html.lumina-oled.lumina-on .lu-model-menu,
+html.lumina-oled.lumina-on .lu-voice-menu,
+html.lumina-oled.lumina-on .lu-attach-menu,
+html.lumina-oled.lumina-on .fp-upload-menu { background: rgba(10, 10, 13, 0.97); }
+html.lumina-oled.lumina-on #chat-text-row.lu-has-draft #chat-send:not(:disabled) {
+  background: linear-gradient(135deg, rgba(2, 2, 5, 0.98), rgba(10, 10, 16, 0.96));
+}
+html.lumina-oled.lumina-on #chat-stop {
+  background: linear-gradient(135deg, rgba(18, 4, 8, 0.98), rgba(6, 4, 8, 0.96));
+}
+html.lumina-oled.lumina-on #canvas #view-mode-bar { background: rgba(0, 0, 0, 0.82); }
+html.lumina-oled.lumina-on #canvas #controls button,
+html.lumina-oled.lumina-on #canvas #controls select,
+html.lumina-oled.lumina-on #timeline-filter,
+html.lumina-oled.lumina-on #search input { background: rgba(0, 0, 0, 0.82); }
+html.lumina-oled.lumina-on .lu-tabs { background: rgba(0, 0, 0, 0.82); }
+html.lumina-oled.lumina-on .lu-gcard { background: rgba(10, 10, 13, 0.62); }
+html.lumina-oled.lumina-on .lu-gcard:hover { background: rgba(14, 14, 18, 0.72); }
+html.lumina-oled.lumina-on body[data-view="files"] #files-pane,
+html.lumina-oled.lumina-on body[data-view="activity"] #logs-pane { background: rgba(0, 0, 0, 0.78) !important; }
+/* Keep #settings-pane wrapper transparent in OLED so the prism shows behind crisp cards */
+html.lumina-oled.lumina-on body[data-view="settings"] #settings-pane { background: none !important; }
+html.lumina-oled.lumina-on .rp-pane.window-open,
+html.lumina-oled.lumina-on #terminal-pane,
+html.lumina-oled.lumina-on #tm-window,
+html.lumina-oled.lumina-on #code-viewer:not(.cv-docked),
+html.lumina-oled.lumina-on #browser-preview { background: rgba(10, 10, 13, 0.92); }
+html.lumina-oled.lumina-on #settings-pane .settings-section,
+html.lumina-oled.lumina-on #settings-pane .settings-card { background: rgba(10, 10, 13, 0.88); }
+html.lumina-oled.lumina-on #settings-pane input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),
+html.lumina-oled.lumina-on #settings-pane select,
+html.lumina-oled.lumina-on #settings-pane textarea { background: rgba(0, 0, 0, 0.55); }
+html.lumina-oled.lumina-on .lu-settings-actions .settings-searchbar { background: rgba(0, 0, 0, 0.78); }
+html.lumina-oled.lumina-on #lu-cmd { background: rgba(10, 10, 13, 0.94); }
+html.lumina-oled.lumina-on #lu-cmd::backdrop { background: rgba(0, 0, 0, .55); }
+html.lumina-oled.lumina-on .toast { background: rgba(10, 10, 13, .94); }
+html.lumina-oled.lumina-on .lu-ge-search { background: rgba(0, 0, 0, 0.78); }
+html.lumina-oled.lumina-on .lu-ge-results { background: rgba(10, 10, 13, 0.97); }
+html.lumina-oled.lumina-on .lu-ge-canvas-wrap { background: rgba(0, 0, 0, 0.72); }
+html.lumina-oled.lumina-on .lu-ge-inspector { background: rgba(0, 0, 0, 0.78); }
+html.lumina-oled.lumina-on .lu-files-preview { background: rgba(0, 0, 0, 0.76); }
+
+/* from widgets.css */
+html.lumina-oled .w { background: rgba(0, 0, 0, 0.72); }
+html.lumina-oled .w-stat { background: rgba(0, 0, 0, 0.72); }
+html.lumina-oled .w-dot { stroke: #000000; }
+html.lumina-oled .w-tip { background: rgba(0, 0, 0, 0.92); }
+html.lumina-oled .w-table th { background: rgba(0, 0, 0, 0.96); }
+html.lumina-oled .w-skel { background: rgba(0, 0, 0, 0.72); }
+
+/* from artifacts.css */
+html.lumina-oled .art-panel { background: #000000; }
+html.lumina-oled .art-ver-menu { background: rgba(14, 14, 18, 0.96); }
+html.lumina-oled .art-stage { background: #000000; }
+html.lumina-oled .art-frame { background: #000000; }
+html.lumina-oled .art-card { background: rgba(0, 0, 0, 0.72); }
+html.lumina-oled .art-thumb { background: #000000; }
+html.lumina-oled .art-thumb-type { background: rgba(0, 0, 0, 0.82); }
+html.lumina-oled .art-thumb[data-type="svg"] iframe,
+html.lumina-oled .art-panel[data-type="svg"] .art-frame { background: #000000; }
+html.lumina-oled .art-stage-note { background: #000000; }

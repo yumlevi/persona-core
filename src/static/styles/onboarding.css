@@ -1,0 +1,352 @@
+/* onboarding.css — wizard overlay (#onboarding-overlay + .ob-* classes). */
+
+  /* ── Onboarding Wizard Overlay ── */
+  /* Same Petri atmospheric backdrop as #canvas — three radial-gradient
+     glows (warm / accent / slate) over --graph-bg. Tokens flip with the
+     theme so the wizard inherits the operator's chosen palette. */
+  #onboarding-overlay {
+    position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center;
+    color: var(--text);
+    color-scheme: dark;
+    accent-color: var(--accent);
+    background-color: var(--graph-bg);
+    background-image:
+      radial-gradient(circle at 22% 32%, var(--graph-glow-1) 0%, transparent 42%),
+      radial-gradient(circle at 78% 68%, var(--graph-glow-2) 0%, transparent 48%),
+      radial-gradient(circle at 55% 85%, var(--graph-glow-3) 0%, transparent 40%);
+  }
+  [data-theme="light"] #onboarding-overlay {
+    color-scheme: light;
+  }
+  #onboarding-overlay.hidden { display: none; }
+  #onboarding-box {
+    width: 620px; max-width: 94vw; max-height: 92vh; display: flex; flex-direction: column;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  }
+  #onboarding-head { padding: 20px 26px 14px; border-bottom: 1px solid var(--border); }
+  #onboarding-head h2 { font-family: var(--font-serif); font-size: 1.6rem; font-weight: 400; letter-spacing: -0.02em; color: var(--text-bright); margin: 0 0 4px 0; }
+  #onboarding-head .ob-sub { font-family: var(--font-body); font-size: .7rem; color: var(--text-dim); margin-bottom: 10px; letter-spacing: .12em; text-transform: lowercase; }
+  #onboarding-dots { display: flex; gap: 6px; }
+  #onboarding-dots span {
+    width: 26px; height: 3px; border-radius: 2px; background: var(--border); transition: background .25s ease;
+  }
+  #onboarding-dots span.done { background: var(--accent); }
+  #onboarding-dots span.active { background: var(--accent2); }
+  #onboarding-body {
+    flex: 1; overflow-y: auto; padding: 22px 26px; min-height: 320px;
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  }
+  #onboarding-body::-webkit-scrollbar { width: 8px; }
+  #onboarding-body::-webkit-scrollbar-track { background: transparent; }
+  #onboarding-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  #onboarding-body::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+  /* Inputs + selects: let native controls follow the active wizard theme.
+     The old hard-coded dark color-scheme left black native accents behind in
+     light mode, especially checkboxes, radios, text caret/selection, and
+     autofill surfaces. */
+  #onboarding-overlay input, #onboarding-overlay select, #onboarding-overlay textarea {
+    color-scheme: inherit;
+    accent-color: var(--accent);
+    caret-color: var(--accent);
+  }
+  #onboarding-overlay input::placeholder,
+  #onboarding-overlay textarea::placeholder {
+    color: color-mix(in srgb, var(--text-dim) 72%, transparent);
+  }
+  #onboarding-overlay input[type="checkbox"],
+  #onboarding-overlay input[type="radio"] {
+    flex: 0 0 auto;
+    inline-size: 16px;
+    block-size: 16px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .ob-models-row {
+    display: flex; gap: 6px; align-items: stretch;
+  }
+  .ob-models-row input { flex: 1; min-width: 0; }
+  .ob-models-row .ob-test-btn { flex: 0 0 auto; padding: 4px 12px; }
+  .ob-step { display: none; animation: obFade .25s ease; }
+  .ob-step.active { display: block; }
+  @keyframes obFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .ob-welcome { position: relative; min-height: 360px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #ob-hero-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0;
+    mask-image: radial-gradient(ellipse at center, #000 45%, transparent 80%);
+    -webkit-mask-image: radial-gradient(ellipse at center, #000 45%, transparent 80%);
+  }
+  .ob-welcome-text { position: relative; z-index: 1; max-width: 440px; padding: 12px; }
+  .ob-welcome-text h3 {
+    font-family: var(--font-serif);
+    font-size: 2.2rem; font-weight: 400; letter-spacing: -0.025em; margin: 0 0 14px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .ob-welcome-text p { font-size: .86rem; line-height: 1.55; color: var(--text); margin: 0 0 10px; }
+  .ob-welcome-text p strong { color: var(--text-bright); }
+  .ob-step h3 { font-family: var(--font-serif); font-size: 1.4rem; font-weight: 400; letter-spacing: -0.015em; color: var(--text-bright); margin: 0 0 4px; }
+  .ob-step .ob-desc { font-size: .82rem; color: var(--text-dim); margin-bottom: 16px; line-height: 1.5; }
+  .ob-step label {
+    display: block; font-size: .68rem; color: var(--text-dim); letter-spacing: .08em;
+    text-transform: uppercase; margin: 14px 0 4px;
+  }
+  .ob-step input[type="text"],
+  .ob-step input[type="password"],
+  .ob-step input[type="url"],
+  .ob-step input[type="email"],
+  .ob-step input[type="number"],
+  .ob-step input[type="search"],
+  .ob-step textarea,
+  .ob-step select {
+    width: 100%; padding: 11px 14px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg); color: var(--text-bright); font-size: .92rem; outline: none;
+    font-family: inherit;
+    transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
+  }
+  [data-theme="light"] .ob-step input[type="text"],
+  [data-theme="light"] .ob-step input[type="password"],
+  [data-theme="light"] .ob-step input[type="url"],
+  [data-theme="light"] .ob-step input[type="email"],
+  [data-theme="light"] .ob-step input[type="number"],
+  [data-theme="light"] .ob-step input[type="search"],
+  [data-theme="light"] .ob-step textarea,
+  [data-theme="light"] .ob-step select {
+    background: color-mix(in srgb, var(--panel) 76%, #fff 24%);
+  }
+  .ob-step input:focus, .ob-step select:focus, .ob-step textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .ob-step .ob-error { color: var(--danger); font-size: .78rem; margin-top: 6px; min-height: 1em; }
+  .ob-step .ob-note { font-size: .72rem; color: var(--text-dim); margin-top: 4px; }
+  .ob-choice-card {
+    display: flex !important;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    margin: 0 !important;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    color: var(--text) !important;
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+    font-size: .84rem !important;
+    line-height: 1.45;
+    cursor: pointer;
+  }
+  .ob-choice-card:hover {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+    background: color-mix(in srgb, var(--panel) 88%, var(--accent) 12%);
+  }
+  .ob-choice-card:has(input:checked) {
+    border-color: color-mix(in srgb, var(--accent) 78%, var(--border));
+    background:
+      linear-gradient(135deg,
+        color-mix(in srgb, var(--panel) 82%, var(--accent) 18%),
+        color-mix(in srgb, var(--panel) 92%, var(--accent2) 8%));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+  }
+  .ob-choice-card input { flex: 0 0 auto; margin-top: 3px; accent-color: var(--accent); }
+  .ob-choice-card strong { color: var(--text-bright); }
+
+  /* Browser backend cards */
+  .ob-browser-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .ob-browser-card {
+    min-height: 178px;
+    padding: 14px !important;
+  }
+  .ob-browser-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .ob-browser-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .ob-pill {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--border));
+    border-radius: 999px;
+    padding: 1px 7px;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    font-size: .62rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .ob-pill.muted {
+    color: var(--text-dim);
+    border-color: var(--border);
+    background: color-mix(in srgb, var(--panel) 86%, var(--text-dim) 14%);
+  }
+  .ob-browser-summary {
+    display: block;
+    color: var(--text);
+  }
+  .ob-browser-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: auto;
+  }
+  .ob-browser-meta span {
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 2px 7px;
+    color: var(--text-dim);
+    background: color-mix(in srgb, var(--bg) 72%, transparent);
+    font-size: .66rem;
+  }
+
+  /* Theme swatch grid */
+  #ob-theme-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 8px;
+  }
+  .ob-theme-tile {
+    cursor: pointer; border: 2px solid var(--border); border-radius: 10px; padding: 14px 8px;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    transition: border-color .2s ease, transform .1s ease;
+  }
+  .ob-theme-tile:hover { transform: translateY(-1px); }
+  .ob-theme-tile.active { border-color: var(--accent); }
+  .ob-theme-tile .swatch { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border); }
+  .ob-theme-tile .name { font-size: .72rem; color: var(--text); }
+
+  /* Provider grid */
+  .ob-provider-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 8px; }
+  .ob-provider-card {
+    border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--panel);
+    transition: border-color .2s ease;
+  }
+  .ob-provider-card.has-key { border-color: var(--accent); }
+  .ob-provider-card h4 { font-size: .8rem; font-weight: 600; color: var(--text-bright); margin: 0 0 4px; }
+  .ob-provider-card .pc-sub { font-size: .7rem; color: var(--text-dim); margin-bottom: 8px; }
+  .ob-provider-card input { font-size: .78rem; padding: 6px 8px; }
+  .ob-provider-card label { margin-top: 8px; }
+  .ob-provider-card .pc-test-row {
+    display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: .72rem;
+  }
+  .ob-test-btn {
+    padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--surface); color: var(--text); cursor: pointer; font-size: .72rem;
+    transition: all .15s ease;
+  }
+  .ob-test-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .ob-test-btn:disabled { opacity: .5; cursor: not-allowed; }
+  .ob-test-result.ok { color: var(--accent); }
+  .ob-test-result.err { color: var(--danger); }
+
+  /* Custom providers */
+  .ob-custom-section {
+    margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);
+  }
+  .ob-custom-header {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px;
+  }
+  .ob-custom-header strong { color: var(--text-bright); font-size: .85rem; }
+  .ob-custom-header code { background: var(--panel); padding: 1px 5px; border-radius: 3px; font-size: .7rem; color: var(--accent); }
+  .ob-custom-row {
+    padding: 12px; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--panel); margin-bottom: 10px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .ob-custom-row.has-key { border-color: var(--accent); }
+  .ob-custom-row-head {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .ob-custom-row-head input[data-cp-field="name"] { flex: 0 0 160px; font-weight: 600; }
+  .ob-custom-row-head select[data-cp-field="authHeader"] { flex: 0 0 110px; }
+  .ob-custom-row-remove {
+    margin-left: auto; padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px;
+    background: transparent; color: var(--text-dim); cursor: pointer; font-size: .95rem; line-height: 1;
+    transition: all .15s ease;
+  }
+  .ob-custom-row-remove:hover { color: var(--danger); border-color: var(--danger); }
+  .ob-custom-row-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ob-custom-row label {
+    display: block; font-size: .62rem; color: var(--text-dim); letter-spacing: .08em;
+    text-transform: uppercase; margin: 6px 0 2px;
+  }
+  .ob-custom-row input, .ob-custom-row select {
+    font-size: .78rem; padding: 7px 10px;
+  }
+  .ob-custom-row-test-row {
+    display: flex; align-items: center; gap: 10px; margin-top: 4px;
+  }
+  .ob-custom-row .ob-test-result { font-size: .72rem; }
+
+  /* Model tiers — provider+model collapsed into a single combobox cell */
+  .ob-tier-row {
+    display: grid;
+    grid-template-columns: 90px 1fr 70px 70px auto auto;
+    gap: 6px; align-items: center; margin-bottom: 6px;
+  }
+  .ob-tier-row > [hidden] { display: none; }
+  .ob-tier-row select, .ob-tier-row input { min-width: 0; font-size: .76rem; padding: 5px 7px; }
+  .ob-tier-row input[type="number"] { -moz-appearance: textfield; }
+  .ob-tier-row input[type="number"]::-webkit-outer-spin-button,
+  .ob-tier-row input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .ob-tier-header {
+    display: grid; grid-template-columns: 90px 1fr 70px 70px auto auto; gap: 6px;
+    font-size: .62rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: .08em;
+    margin-bottom: 6px;
+  }
+  .ob-tier-header > div { padding: 0 2px; }
+  .ob-tier-row .label { font-size: .76rem; color: var(--text); }
+  .ob-tier-row input, .ob-tier-row select { font-size: .78rem; padding: 6px 8px; }
+  .ob-tier-row .ob-test-result { font-size: .7rem; }
+  .ob-tier-row .ob-tier-combobox { min-width: 0; }
+
+  /* Footer */
+  #onboarding-foot {
+    padding: 14px 26px; border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  }
+  #onboarding-foot .left { display: flex; gap: 8px; }
+  #onboarding-foot .right { display: flex; gap: 8px; }
+  .ob-btn {
+    padding: 10px 18px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer;
+    font-size: .86rem; font-weight: 500; color: var(--text-bright); background: var(--panel);
+    font-family: inherit; letter-spacing: .01em;
+    transition: opacity .15s ease, border-color .15s ease, transform .1s ease;
+  }
+  .ob-btn:hover { border-color: var(--accent); }
+  .ob-btn:active { transform: scale(.98); }
+  .ob-btn:disabled { opacity: .4; cursor: not-allowed; }
+  /* Primary CTA — ink-chip pattern (same as login.html .btn and the
+     PetriChat send chip): ink-bright background on dark theme reverses
+     to dark-bright on light theme via the theme vars. Avoids the
+     low-contrast white-on-leaf-green gradient. */
+  .ob-btn.primary {
+    border: none; color: var(--bg); background: var(--text-bright);
+  }
+  .ob-btn.primary:hover { opacity: .85; }
+  .ob-sub-error { color: var(--danger); font-size: .78rem; }
+
+  @media (max-width: 620px) {
+    .ob-browser-grid { grid-template-columns: 1fr; }
+    .ob-browser-card { min-height: auto; }
+  }
+
+  #app {
+    display: flex;
+    width: var(--spore-core-vw);
+    height: var(--spore-core-vh);
+    position: relative;
+    z-index: 1;
+    transform: scale(var(--spore-core-scale));
+    transform-origin: top left;
+  }
+  #app.hidden { display: none; }

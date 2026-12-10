@@ -1,0 +1,16 @@
+# Builds the shared persona:latest base image from this repo.
+# Build context is the repo root so plugins/ (top-level) gets bundled
+# alongside src/. See src/Dockerfile for the layer breakdown.
+#
+# Build:   docker compose build
+# Or:      docker build -t persona:latest -f src/Dockerfile .
+
+services:
+  persona-build:
+    build:
+      context: .
+      dockerfile: src/Dockerfile
+    image: persona:latest
+    profiles:
+      - build
+    command: echo "Image built as persona:latest"

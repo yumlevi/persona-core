@@ -1,0 +1,9 @@
+{
+  "id": "openai-provider",
+  "name": "OpenAI",
+  "version": "1.0.0",
+  "kind": "tool",
+  "entry": "./index.js",
+  "depends": [],
+  "description": "Native OpenAI Responses provider. Claims the 'openai' model prefix (e.g. 'openai/gpt-5.5') and talks to https://api.openai.com/v1/responses directly with structured function tools. Reads the API key from plugins.openai-provider.apiKey or OPENAI_API_KEY; backfills on first install."
+}

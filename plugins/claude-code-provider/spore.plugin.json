@@ -1,0 +1,9 @@
+{
+  "id": "claude-code-provider",
+  "name": "Claude Code (Subscription)",
+  "version": "1.0.0",
+  "kind": "tool",
+  "entry": "./index.js",
+  "depends": [],
+  "description": "Drives the unmodified official Claude Code CLI (`claude -p --input-format stream-json --output-format stream-json`) as a request-scoped model transport for your Claude Pro / Max / Ultra / Team subscription. Persona keeps full control of tools, history, and loop via an inert MCP schema server and a loopback single-request admission & prompt-cache relay. Claims the 'claude-sub' model prefix (e.g. 'claude-sub/sonnet', 'claude-sub/opus', 'claude-sub/claude-opus-5-5')."
+}

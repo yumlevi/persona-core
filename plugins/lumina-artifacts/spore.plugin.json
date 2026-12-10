@@ -1,0 +1,9 @@
+{
+  "id": "lumina-artifacts",
+  "name": "Chat Widgets and Artifacts",
+  "version": "1.0.0",
+  "kind": "tool",
+  "entry": "./index.js",
+  "depends": [],
+  "description": "Rich output for the web panel and Persona Desktop: inline chat widgets (the agent writes a JSON spec, the UI draws it) and versioned artifacts (HTML apps, documents, SVG diagrams) shown in a sandboxed side panel and stored as graph nodes."
+}

@@ -1,0 +1,11 @@
+{
+  "id": "spore-code-benchmark",
+  "name": "Persona Code Benchmark",
+  "version": "1.0.0",
+  "kind": "tool",
+  "entry": "./index.js",
+  "depends": ["spore-code"],
+  "extendsApp": "spore-code",
+  "extensionPoints": ["benchmark-runner"],
+  "description": "Runs live Persona Code coding benchmarks across public repositories. Each scenario uses a disposable clone, simulated CLI websocket session, local tool executor, verification commands, post-session memory settle, planner experience summaries, optional LLM judge, and cross-session canary scanning for leakage."
+}

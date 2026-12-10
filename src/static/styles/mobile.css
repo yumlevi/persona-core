@@ -1,0 +1,181 @@
+/* mobile.css — phone/tablet overrides. Loaded LAST so its @media rules
+   layer over component-specific styles.
+
+   Strategy: keep the structural breakpoint (768px tab-switching) in
+   layout.css, layer device-capability overrides here. Each block is
+   independent — flip one off and the rest still apply.
+*/
+
+/* ── Phase A.1 — Touch tap-target floor ──
+   Apple HIG / Material both want 44px / 48dp minimum. Apply only when
+   the pointer is coarse (touch) and NOT in the Lumina shell (Lumina
+   defines its own deliberate touch targets and compact pill controls;
+   blanket :not(...) chains here had 0,4,2 specificity and inflated
+   Lumina/widget/artifact buttons). */
+@media (pointer: coarse) {
+  /* Buttons across the legacy app — wizard, settings, dock, panels. */
+  html:not(.lumina-on) button:not(.ob-theme-tile):not(.term-tab):not(.tab-close):not(.fp-actions button) {
+    min-height: 44px;
+  }
+  /* Form inputs that the user types into one-handed. Selects/checkboxes
+     keep their native browser sizing — UA already gives those a touch
+     target on coarse-pointer devices. */
+  html:not(.lumina-on) input[type="text"],
+  html:not(.lumina-on) input[type="email"],
+  html:not(.lumina-on) input[type="password"],
+  html:not(.lumina-on) input[type="url"],
+  html:not(.lumina-on) input[type="number"],
+  html:not(.lumina-on) textarea {
+    min-height: 44px;
+  }
+  /* Mobile-nav buttons already get the floor from the rule above; the
+     header dock buttons (#btn-tools-menu, #theme-toggle, etc.) too. */
+}
+
+/* ── Phase A.2 — Hide hover-only affordances on touch ──
+   `hover: none` matches devices that physically can't hover (most
+   touch). These elements are visual-only on hover; touch users can't
+   trigger them, so they just take up space or confuse. */
+@media (hover: none) {
+  /* Dock tooltip — desktop reveals the label on hover; touch can't.
+     The button itself has aria-label / title fallbacks. */
+  .dock-tooltip { display: none !important; }
+  /* File-browser per-row actions — desktop fades them in on row hover.
+     Touch users need them visible by default. */
+  .fp-entry .fp-actions { opacity: 1 !important; }
+  /* Collapse chevrons — desktop reveals on panel hover. Show at low
+     opacity so they're discoverable but don't dominate. */
+  .collapse-chevron { opacity: 0.45 !important; }
+}
+
+/* ── Phase A.3 — Plugin pane overflow guard ──
+   Plugin frontend assets sometimes ship hardcoded widths (max-width:
+   520px, fixed columns, etc.) that blow out narrow viewports. Cap the
+   pane host so any such width gets a horizontal scrollbar instead of
+   pushing the whole layout. Always-on, not breakpoint-gated — the host
+   constraint is fine on desktop too. */
+#rp-pane-plugins,
+[data-plugin-pane] {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* ── Phase A.4 — Mobile nav respects iPhone home-indicator safe area ──
+   Layered on top of layout.css's @media (max-width:768px) #mobile-nav
+   rule. The chat-input area already uses env() for the same reason;
+   mobile-nav sits at the bottom on canvas/right-panel tabs and needs
+   the same treatment. */
+@media (max-width: 768px) {
+  #mobile-nav {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* ── Phase B — Phone portrait (≤480px) wizard + settings fit ──
+   Layered on top of the 768px tablet rules. Anything that already
+   worked at tablet portrait (chat tab, rp tab) doesn't need a rule
+   here — this block fixes only what overflows or feels cramped at
+   phone width.
+
+   Onboarding markup comes from src/static/scripts/onboarding.js. The
+   data-ob-tier-* selectors match the children of .ob-tier-row exactly
+   (verified against the source — order: label → provider → model →
+   ctx → compact → test → result). */
+@media (max-width: 480px) {
+  /* B.1 — Theme swatch grid → auto-fit so 4 fixed cols at desktop wrap
+     to 3 / 2 cols on phone without forcing each tile under the
+     comfortable 80px tap target. */
+  #ob-theme-grid {
+    grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+  }
+
+  /* B.2 — Provider grid → auto-fit. 2 fixed cols at desktop becomes
+     1 col on phone where 220px is the comfortable card minimum. */
+  .ob-provider-grid {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  }
+
+  /* B.3 — Step-dot bar — 11 dots have to fit at 320–380px. Wrap and
+     shrink each dot. */
+  #onboarding-dots {
+    gap: 3px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  #onboarding-dots span {
+    width: 16px;
+    height: 2px;
+  }
+
+  /* B.4 — Tier picker — 7-col grid is impossible at phone width. Hide
+     the header label row (each input gets its own placeholder), then
+     restructure each row as a stacked card using grid-template-areas
+     so the children land in the right slots regardless of declaration
+     order. */
+  .ob-tier-header { display: none; }
+  .ob-tier-row {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "label    label"
+      "combo    combo"
+      "ctx      compact"
+      "test     result";
+    gap: 4px 6px;
+    padding: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 8px;
+  }
+  .ob-tier-row > .label                   { grid-area: label;
+    font-size: .68rem; color: var(--text-dim);
+    text-transform: uppercase; letter-spacing: .08em;
+  }
+  .ob-tier-row > [data-ob-tier-combo]     { grid-area: combo; }
+  .ob-tier-row > [data-ob-tier-ctx]       { grid-area: ctx; }
+  .ob-tier-row > [data-ob-tier-compact]   { grid-area: compact; }
+  .ob-tier-row > [data-ob-tier-test]      { grid-area: test; min-height: 36px; }
+  .ob-tier-row > [data-ob-tier-result]    { grid-area: result; align-self: center; }
+
+  /* B.5 — Custom-OAI provider rows — same fixed-flex problem. Stack
+     prefix + URL + key + auth-header dropdown vertically. */
+  .ob-custom-row-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .ob-custom-row-head input,
+  .ob-custom-row-head select {
+    flex: 1 1 auto !important;
+    min-width: 0;
+  }
+
+  /* B.6 — Onboarding header padding — recover vertical space for the
+     content below it. */
+  #onboarding-head { padding: 12px 14px 8px; }
+  #onboarding-head h2 { font-size: 1.25rem; }
+  #onboarding-body { padding: 14px 14px; min-height: 240px; }
+
+  /* B.7 — Settings modal — full-bleed at phone width. The 860px
+     breakpoint already collapses the body to 1 column; this drops the
+     modal chrome so content gets the screen. */
+  #settings-pane .floating-pane-body,
+  #settings-pane .settings-body {
+    padding: 12px;
+    gap: 10px;
+  }
+  #settings-pane {
+    width: 96vw !important;
+    height: 92vh !important;
+  }
+}
+
+/* ── Phase B.8 — iPhone SE 1st gen (≤360px) ──
+   Even tighter overrides for the smallest in-use viewport. Keeps the
+   onboarding box almost full-screen so content has room to breathe. */
+@media (max-width: 360px) {
+  #onboarding-box { width: 96vw; height: 96vh; }
+  .ob-tier-row { padding: 6px; }
+  #onboarding-head { padding: 10px 12px 6px; }
+  #onboarding-body { padding: 10px 12px; }
+}

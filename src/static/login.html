@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+<title>Sign in · Persona</title>
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=261207-persona1">
+<link rel="shortcut icon" href="favicon.ico?v=261207-persona1">
+<script src="scripts/lumina-theme.js?v=261208-oled-default"></script>
+<style>
+  @font-face { font-family: 'Fraunces'; font-style: normal; font-weight: 400 600; font-display: swap; src: url('/fonts/fraunces.woff2?v=20260425b') format('woff2'); }
+  @font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 300 700; font-display: swap; src: url('/fonts/jetbrainsmono.woff2?v=20260425b') format('woff2'); }
+  @font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 300 700; font-display: swap; src: url('/fonts/spacegrotesk.woff2?v=20260425b') format('woff2'); }
+  /* Dark Petri baseline — mirrors the onboarding overlay and graph canvas. */
+  :root {
+    --bg:#131511; --surface:#1a1d17; --panel:#21241d; --element:#2a2d24;
+    --border:#2c2f26; --border-active:#4a4d42; --border-subtle:#1f221b;
+    --graph-bg:#0d100b; --graph-cream:var(--graph-bg);
+    --graph-glow-1:rgba(227,139,95,.13);
+    --graph-glow-2:rgba(142,183,124,.15);
+    --graph-glow-3:rgba(58,106,163,.12);
+    --hl-rgb:255,255,255;
+    --text:#b5b0a0; --text-dim:#706c62; --text-bright:#ece7d5; --text-muted:#5c5849;
+    --accent:#8eb77c; --accent2:#7aa583; --accent3:#e38b5f;
+    --danger:#d94e3a; --warn:#e38b5f; --success:#8eb77c; --info:#7aa7d6;
+    --font-body:'Space Grotesk',system-ui,-apple-system,'Segoe UI','Helvetica Neue',sans-serif;
+    --font-mono:'JetBrains Mono',ui-monospace,monospace;
+    --font-serif:'Fraunces','Newsreader',Georgia,serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--graph-bg);color:var(--text);font-family:var(--font-body);font-weight:400;font-variation-settings:'wght' 450}
+  body{
+    min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;
+    position:relative;overflow:hidden;padding:24px;
+    background-color:var(--graph-bg);
+    background-image:
+      radial-gradient(circle at 22% 32%,var(--graph-glow-1) 0%,transparent 42%),
+      radial-gradient(circle at 78% 68%,var(--graph-glow-2) 0%,transparent 48%),
+      radial-gradient(circle at 55% 85%,var(--graph-glow-3) 0%,transparent 40%);
+    transition:background-color .3s ease,color .3s ease;
+  }
+  body::before{
+    content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(ellipse at center,rgba(var(--hl-rgb),.05) 0%,transparent 55%),
+      linear-gradient(180deg,transparent 0%,rgba(0,0,0,.16) 100%);
+    opacity:.9;
+  }
+  [data-theme="light"] body::before{
+    background:
+      radial-gradient(ellipse at center,rgba(var(--hl-rgb),.045) 0%,transparent 58%),
+      linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(29,33,27,.05) 100%);
+    opacity:.72;
+  }
+  #particles{position:fixed;inset:0;z-index:0;opacity:.42}
+  [data-theme="light"] #particles{opacity:.24}
+  .login-box{
+    position:relative;z-index:1;width:min(380px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;
+    padding:46px 40px 32px;background:color-mix(in srgb,var(--surface) 94%,transparent);
+    border:1px solid var(--border);border-radius:14px;text-align:center;
+    transition:background-color .3s ease,border-color .3s ease,box-shadow .3s ease;
+    box-shadow:0 20px 60px rgba(0,0,0,.5);
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  }
+  [data-theme="light"] .login-box{
+    background:color-mix(in srgb,var(--surface) 96%,white 4%);
+    box-shadow:0 20px 60px rgba(29,33,27,.18);
+  }
+  .login-eyebrow{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:18px;font-family:var(--font-mono);font-size:.62rem;color:var(--text-dim);letter-spacing:.22em;text-transform:lowercase}
+  .login-eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+  .login-logo{display:flex;justify-content:center;margin-bottom:14px}
+  .login-logo svg{width:96px;height:96px;opacity:.96;filter:drop-shadow(0 12px 26px color-mix(in srgb,var(--accent3) 16%,transparent))}
+  h1{
+    font-family:var(--font-serif);font-size:2.6rem;font-weight:400;letter-spacing:-.035em;
+    margin:8px 0 2px;line-height:1;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  }
+  .tagline{font-family:var(--font-serif);font-size:1rem;color:var(--text);margin-bottom:18px;font-weight:400;font-style:italic;letter-spacing:-.005em}
+  .hint{font-size:.78rem;color:var(--text-dim);margin-bottom:22px}
+  .err{color:var(--danger);font-size:.82rem;margin-bottom:10px;display:none}
+  label{display:block;text-align:left;font-size:.7rem;color:var(--text-dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:5px;margin-top:14px;font-weight:500}
+  input:not([type="checkbox"]) { width: 100%; padding: 11px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text-bright); font-size: .92rem; outline: none; transition: border-color .2s, box-shadow .2s, background-color .2s; font-family: var(--font-body); }
+  input:not([type="checkbox"]):focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent); }
+  /* Ink-chip primary CTA — mirrors PetriChat send button (`background:
+     t.ink, color: t.bg`). Avoids the white-on-leaf-green contrast issue
+     in dark mode and stays consistent with the chat send chip. */
+  .btn{width:100%;margin-top:24px;padding:12px;border:none;border-radius:10px;cursor:pointer;font-size:.92rem;font-weight:500;color:var(--bg);background:var(--text-bright);transition:opacity .15s,transform .1s;font-family:inherit;letter-spacing:.01em}
+  .btn:hover{opacity:.85}.btn:active{transform:scale(.98)}.btn:disabled{opacity:.4;cursor:not-allowed}
+  .hidden{display:none !important}
+  .mode-toggle{margin-top:16px;text-align:center;font-size:.82rem}
+  .mode-toggle a{color:var(--text-dim);text-decoration:none;transition:color .15s ease;cursor:pointer}
+  .mode-toggle a:hover{color:var(--accent)}
+  @supports not ((-webkit-background-clip:text) or (background-clip:text)) {
+    h1{color:var(--text-bright);background:none;-webkit-text-fill-color:currentColor}
+  }
+  @media (max-width:520px){
+    body{padding:16px}
+    .login-box{padding:36px 24px 26px}
+    .login-logo svg{width:84px;height:84px}
+    h1{font-size:2.25rem}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #particles{display:none}
+    *{transition:none !important;animation:none !important}
+  }
+</style>
+<!-- Lumina (design export v1.0.0): same tokens, type and prism as the app. Dark only. -->
+<style>
+  @font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('/fonts/inter.woff2?v=lumina1') format('woff2'); }
+  @font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/ibm-plex-mono-400.woff2?v=lumina1') format('woff2'); }
+  :root {
+    color-scheme: dark !important;
+    --bg: #15151b !important; --surface: #17171e !important; --panel: #1b1b23 !important; --element: #23232d !important;
+    --border: rgba(255,255,255,.075) !important; --border-active: rgba(255,255,255,.16) !important; --border-subtle: rgba(255,255,255,.05) !important;
+    --graph-bg: #15151b !important; --hl-rgb: 255,255,255 !important;
+    --text: rgba(243,243,247,.78) !important; --text-dim: rgba(243,243,247,.48) !important; --text-bright: #f3f3f7 !important; --text-muted: rgba(243,243,247,.34) !important;
+    --accent: #a892ff !important; --accent2: #6fd0f5 !important; --accent3: #ff8a5c !important; --danger: #f87171 !important;
+    --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace !important; --font-serif: var(--font-body) !important;
+    --glow-rgb: 158, 102, 255; --glow-rgb-2: 88, 212, 255; --glow-rgb-3: 255, 118, 72;
+  }
+  html, body { background: #15151b !important; background-image: none !important; color: #f3f3f7; font-variation-settings: normal; -webkit-font-smoothing: antialiased; }
+  body::before { display: none; }
+  #particles { display: none !important; }
+  /* Split screen: the sign-in panel is a solid column on the left with a hard edge;
+     the prism fills everything to its right. */
+  body { display: block; padding: 0; overflow: hidden; }
+  /* The canvas is wider than the visible area and runs under the panel, so the lit part of the prism fills the whole right side up to the panel edge. */
+  #lumina-prism { position: fixed; top: 0; bottom: 0; right: 0; left: auto; width: calc((100% - 480px) * 1.9); height: 100%; z-index: 0; pointer-events: none; opacity: 1; }
+  .login-box {
+    position: fixed; top: 0; bottom: 0; left: 0; width: 480px; max-width: none; max-height: none; z-index: 1;
+    padding: 48px 64px; border-radius: 0; border: 0; border-right: 1px solid rgba(255,255,255,.075);
+    background: #111116 !important; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none !important;
+    display: flex; flex-direction: column; justify-content: center; text-align: left; overflow-y: auto;
+  }
+  .login-box > * { width: 100%; max-width: 352px; flex-shrink: 0; }
+  .login-logo, .login-logo #logo-el { justify-content: flex-start; }
+  .login-box > .login-logo { width: 78px; }
+  .mode-toggle { text-align: left; }
+  /* OLED true-black mode overrides (html.lumina-oled set by lumina-theme.js before paint) */
+  html.lumina-oled, html.lumina-oled body { background: #000000 !important; }
+  html.lumina-oled {
+    --bg: #000000 !important; --surface: #0a0a0d !important; --panel: #0e0e13 !important; --element: #14141b !important;
+    --graph-bg: #000000 !important;
+    --border: rgba(255,255,255,.09) !important;
+  }
+  html.lumina-oled .login-box {
+    background: #0a0a0d !important;
+    border-right-color: rgba(255,255,255,.09);
+  }
+  html.lumina-oled input:not([type="checkbox"]) { background: #000000; border-color: rgba(255,255,255,.10); }
+  @media (max-width: 639px), (max-width: 768px) and (max-aspect-ratio: 3/4) {
+    #lumina-prism {
+      display: block;
+      position: fixed; inset: 0;
+      width: 100%; height: 100%;
+      z-index: 0; opacity: 0.92;
+    }
+    .login-box {
+      width: 100%; border-right: 0; padding: max(36px, env(safe-area-inset-top)) 24px max(36px, env(safe-area-inset-bottom));
+      align-items: center;
+      background: linear-gradient(180deg, rgba(17,17,22,.92) 0%, rgba(17,17,22,.78) 62%, rgba(17,17,22,.36) 100%) !important;
+    }
+    html.lumina-oled .login-box {
+      background: linear-gradient(180deg, rgba(0,0,0,.94) 0%, rgba(0,0,0,.82) 62%, rgba(0,0,0,.42) 100%) !important;
+    }
+    input:not([type="checkbox"]) { font-size: 16px; }
+  }
+  .login-logo { margin-bottom: 18px; position: relative; }
+  .login-logo::before {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 90px; height: 90px; transform: translate(-50%, -50%); border-radius: 50%; filter: blur(12px); pointer-events: none;
+    background: radial-gradient(circle, rgba(255,255,255,.10) 0%, rgba(var(--glow-rgb), .06) 46%, transparent 72%);
+  }
+  .login-logo canvas { width: 78px; height: 78px; display: block; position: relative; cursor: pointer; }
+  .login-logo #logo-el { display: flex; justify-content: center; }
+  .login-logo svg { width: 64px; height: 64px; opacity: 1; filter: drop-shadow(0 0 14px rgba(255,255,255,.16)); }
+  h1 {
+    font-family: var(--font-body); font-size: 30px; font-weight: 500; letter-spacing: -0.025em; line-height: 1.15; margin: 0 0 6px;
+    background: none !important; -webkit-text-fill-color: #fff; color: #fff;
+  }
+  .tagline { font-family: var(--font-body); font-style: normal; font-size: 14px; color: rgba(243,243,247,.48); margin-bottom: 6px; letter-spacing: 0; }
+  .hint { font-size: 13px; color: rgba(243,243,247,.48); margin-bottom: 22px; }
+  .err { font-size: 13px; }
+  label { font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: rgba(243,243,247,.78); margin: 14px 0 6px; }
+  input:not([type="checkbox"]) {
+    height: 40px; padding: 0 13px; border-radius: 10px; border: 1px solid rgba(255,255,255,.075); background: rgba(10,10,14,.55);
+    color: #fff; font: 14px var(--font-body);
+  }
+  input:not([type="checkbox"]):focus { border-color: rgba(var(--glow-rgb), .62); box-shadow: 0 0 0 3px rgba(var(--glow-rgb), .16); }
+  .remember-row {
+    display: flex; align-items: center; gap: 10px;
+    margin: 14px 0 0; cursor: pointer; user-select: none;
+    color: rgba(243,243,247,.68); font-size: 13px; font-weight: 400;
+    letter-spacing: 0; text-transform: none; text-align: left;
+    transition: color .15s ease;
+  }
+  .remember-row:hover { color: rgba(243,243,247,.92); }
+  .remember-row input[type="checkbox"] {
+    appearance: none; -webkit-appearance: none;
+    width: 17px; height: 17px; min-width: 17px; padding: 0; margin: 0;
+    border-radius: 5px; border: 1px solid rgba(255,255,255,.22);
+    background: rgba(10,10,14,.62); cursor: pointer; position: relative;
+    display: inline-grid; place-items: center;
+    transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+  }
+  html.lumina-oled .remember-row input[type="checkbox"]:not(:checked) {
+    background: #000000; border-color: rgba(255,255,255,.24);
+  }
+  .remember-row:hover input[type="checkbox"]:not(:checked) {
+    border-color: rgba(255,255,255,.42);
+  }
+  .remember-row input[type="checkbox"]:checked {
+    border-color: rgba(var(--glow-rgb), .9);
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.3 6.3 4.8 8.8 9.7 3.4' stroke='%230b0b10' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+      linear-gradient(135deg, rgba(var(--glow-rgb), .94), rgba(var(--glow-rgb-2), .90));
+    box-shadow: 0 0 10px rgba(var(--glow-rgb), .32);
+  }
+  .remember-row input[type="checkbox"]:focus-visible {
+    outline: none; border-color: rgba(var(--glow-rgb), .85); box-shadow: 0 0 0 3px rgba(var(--glow-rgb), .22);
+  }
+  .remember-row span { line-height: 1.3; }
+  .remember-row .remember-sub { color: rgba(243,243,247,.42); font-size: 12px; margin-left: auto; }
+  .btn {
+    height: 42px; padding: 0 14px; margin-top: 20px; border-radius: 10px; font: 600 14px var(--font-body); color: #0b0b10;
+    background: linear-gradient(135deg, rgba(var(--glow-rgb), .92), rgba(var(--glow-rgb-2), .85)); box-shadow: 0 0 18px rgba(var(--glow-rgb), .32);
+  }
+  .btn:hover { opacity: 1; filter: brightness(1.08); }
+  .btn:focus-visible, .mode-toggle a:focus-visible, .mode-toggle button:focus-visible { outline: 2px solid rgba(var(--glow-rgb), .8); outline-offset: 2px; border-radius: 4px; }
+  .mode-toggle { font-size: 13px; }
+  .mode-toggle a, .mode-toggle button { color: rgba(243,243,247,.48); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: none; transition: color .15s ease; }
+  .mode-toggle a:hover, .mode-toggle button:hover { color: #fff; }
+</style>
+</head>
+<body>
+<canvas id="lumina-prism" data-lumina-prism aria-hidden="true"></canvas>
+<canvas id="particles"></canvas>
+<div class="login-box">
+  <div class="login-logo"><canvas data-lumina-mark width="220" height="220" aria-label="Persona"></canvas><span id="logo-el" data-lumina-mark-fallback></span></div>
+  <h1 id="title">Persona</h1>
+  <div class="tagline" id="tagline">Memory that grows with you</div>
+  <div class="hint" id="hint">Sign in to continue</div>
+  <div class="err" id="err"></div>
+  <form id="f" method="post" action="api/auth/login" autocomplete="on">
+    <label for="u">Username</label>
+    <input type="text" id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="p">Password</label>
+    <input type="password" id="p" name="password" autocomplete="current-password" required>
+    <div id="create-fields" class="hidden" aria-hidden="true">
+      <label for="p2">Confirm password</label>
+      <input type="password" id="p2" name="password2" autocomplete="new-password" disabled>
+      <label for="akey">Invite key</label>
+      <input type="password" id="akey" name="inviteKey" autocomplete="off" disabled>
+    </div>
+    <label class="remember-row" for="remember-me">
+      <input type="checkbox" id="remember-me" name="rememberMe">
+      <span>Remember me</span>
+      <span class="remember-sub">30 days</span>
+    </label>
+    <button type="submit" class="btn" id="submit-btn">Sign in</button>
+    <div class="mode-toggle">
+      <button type="button" id="create-toggle">Create an account →</button>
+      <button type="button" id="back-toggle" class="hidden">← Back to sign in</button>
+    </div>
+  </form>
+</div>
+<script src="brand.js?v=261207-persona1"></script>
+<script src="scripts/lumina-shaders.js?v=261207-persona1"></script>
+<script src="scripts/lumina-backdrop.js?v=261207-persona1"></script>
+<script>
+(function () {
+  // Base path handles reverse-proxy prefixing: /prefix/login → /prefix/…
+  const BASE = window.location.pathname.replace(/\/login\/?$/, '') || '';
+  const API = BASE;
+
+  // Theme — two-theme system mirrors graph-viewer.html. `dark` has empty
+  // vars (the page :root carries the dark baseline). `light` overrides
+  // for the warm stone palette. Stale stored names from older multi-theme
+  // builds normalize to `dark` via normalizeThemeName().
+  // Light Petri palette — values from dir-petri.jsx PETRI_THEMES.light,
+  // surface/panel deepened ~4% to compensate for the same too-white
+  // effect we tuned around in graph-viewer.html (prototype's literal
+  // #f7f2e6/#fbf7ec read as bright cream in our denser layout).
+  const THEMES = {
+    dark: {},
+    light: {
+      '--bg':'#ece7dc','--surface':'#f3eddc','--panel':'#f7f1e0','--element':'#f7f1e0',
+      '--border':'rgba(29,33,27,0.12)','--border-active':'rgba(29,33,27,0.32)','--border-subtle':'rgba(29,33,27,0.08)',
+      '--graph-bg':'#f7f1e0','--graph-cream':'#f7f1e0',
+      '--graph-glow-1':'rgba(184,84,42,.10)','--graph-glow-2':'rgba(90,122,74,.12)','--graph-glow-3':'rgba(58,106,163,.08)',
+      '--hl-rgb':'29,33,27',
+      '--text':'#4a4e46','--text-dim':'#8a8c82','--text-bright':'#1d211b','--text-muted':'#b1aa9c',
+      '--accent':'#b8542a','--accent2':'#b8542a','--accent3':'#b8542a',
+      '--danger':'#b8341c','--warn':'#b8542a','--success':'#5a7a4a','--info':'#3a6aa3',
+    },
+  };
+  function normalizeThemeName(name) {
+    return name === 'light' ? 'light' : 'dark';
+  }
+  const stored = (() => { try { return localStorage.getItem('spore-theme'); } catch { return null; } })();
+  const themeName = normalizeThemeName(stored);
+  // Rewrite a stale legacy value so subsequent loads have the clean name.
+  if (stored && stored !== themeName) { try { localStorage.setItem('spore-theme', themeName); } catch {} }
+  document.documentElement.setAttribute('data-theme', themeName);
+  document.documentElement.style.colorScheme = themeName;
+  const vars = THEMES[themeName] || {};
+  Object.keys(vars).forEach(k => document.documentElement.style.setProperty(k, vars[k]));
+
+  // Branding — brand.js exposes window.BRAND with chatLogo (SVG string),
+  // name, and tagline. CSS sizes the logo (.login-logo svg), so we don't
+  // override the height attr here.
+  try {
+    const b = window.BRAND || {};
+    if (b.name) document.getElementById('title').textContent = b.name;
+    if (b.tagline) document.getElementById('tagline').textContent = b.tagline;
+    if (b.chatLogo) {
+      document.getElementById('logo-el').innerHTML = b.chatLogo;
+    }
+  } catch {}
+
+  // Wobble the F01 mark — same A06 idle animation we use on the self-node
+  // in the graph. Pure rAF; modifies the petal/spoke geometry directly so
+  // it stays smooth across the spec layout (six-petal ring at r=0.62 with
+  // a 0.04 perpendicular jitter per petal, offset by phase).
+  (function _animateLoginLogo() {
+    const svg = document.querySelector('#logo-el svg');
+    if (!svg) return;
+    const lines  = svg.querySelectorAll('line');
+    const petals = svg.querySelectorAll('g[fill] circle');  // petals only
+    if (lines.length < 6 || petals.length < 6) return;
+    const ringR = 0.62;
+    const ANGLES = [];
+    for (let i = 0; i < 6; i++) ANGLES.push(-Math.PI / 2 + (i / 6) * Math.PI * 2);
+    let start = 0;
+    function tick(now) {
+      if (!start) start = now;
+      const t = (now - start) / 1000;
+      for (let i = 0; i < 6; i++) {
+        const a = ANGLES[i];
+        const off = Math.sin(t * 1.8 + i * 1.1) * 0.04;
+        const x = ringR * Math.cos(a) + Math.cos(a + Math.PI / 2) * off;
+        const y = ringR * Math.sin(a) + Math.sin(a + Math.PI / 2) * off;
+        lines[i].setAttribute('x2', x.toFixed(3));
+        lines[i].setAttribute('y2', y.toFixed(3));
+        petals[i].setAttribute('cx', x.toFixed(3));
+        petals[i].setAttribute('cy', y.toFixed(3));
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  })();
+
+  // Mode toggle
+  let mode = 'login';
+  const fields = document.getElementById('create-fields');
+  const submitBtn = document.getElementById('submit-btn');
+  const createToggle = document.getElementById('create-toggle');
+  const backToggle = document.getElementById('back-toggle');
+  const passInput = document.getElementById('p');
+  const confirmInput = document.getElementById('p2');
+  const inviteInput = document.getElementById('akey');
+  const errEl = document.getElementById('err');
+  function setMode(m) {
+    mode = m;
+    if (m === 'create') {
+      fields.classList.remove('hidden');
+      fields.setAttribute('aria-hidden', 'false');
+      confirmInput.disabled = false;
+      inviteInput.disabled = false;
+      confirmInput.required = true;
+      inviteInput.required = true;
+      submitBtn.textContent = 'Create account';
+      createToggle.classList.add('hidden');
+      backToggle.classList.remove('hidden');
+      passInput.setAttribute('autocomplete', 'new-password');
+      document.getElementById('hint').textContent = 'Register with the invite key from your operator';
+    } else {
+      fields.classList.add('hidden');
+      fields.setAttribute('aria-hidden', 'true');
+      confirmInput.disabled = true;
+      inviteInput.disabled = true;
+      confirmInput.required = false;
+      inviteInput.required = false;
+      submitBtn.textContent = 'Sign in';
+      createToggle.classList.remove('hidden');
+      backToggle.classList.add('hidden');
+      passInput.setAttribute('autocomplete', 'current-password');
+      document.getElementById('hint').textContent = 'Sign in to continue';
+    }
+    errEl.style.display = 'none';
+  }
+  createToggle.addEventListener('click', (e) => { e.preventDefault(); setMode('create'); });
+  backToggle.addEventListener('click', (e) => { e.preventDefault(); setMode('login'); });
+
+  // Submit
+  const rememberInput = document.getElementById('remember-me');
+  const REMEMBER_PREF_KEY = 'persona-remember-me';
+  try {
+    const savedRemember = localStorage.getItem(REMEMBER_PREF_KEY);
+    rememberInput.checked = savedRemember === null ? true : savedRemember === '1';
+  } catch {
+    rememberInput.checked = true;
+  }
+  rememberInput.addEventListener('change', () => {
+    try { localStorage.setItem(REMEMBER_PREF_KEY, rememberInput.checked ? '1' : '0'); } catch {}
+  });
+
+  document.getElementById('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    submitBtn.disabled = true;
+    errEl.style.display = 'none';
+    const username = document.getElementById('u').value.trim();
+    const password = document.getElementById('p').value;
+    const rememberMe = !!rememberInput.checked;
+    try { localStorage.setItem(REMEMBER_PREF_KEY, rememberMe ? '1' : '0'); } catch {}
+    try {
+      if (mode === 'create') {
+        const password2 = document.getElementById('p2').value;
+        const inviteKey = document.getElementById('akey').value.trim();
+        if (password.length < 8) throw new Error('Password must be at least 8 characters');
+        if (password !== password2) throw new Error('Passwords do not match');
+        if (!inviteKey) throw new Error('Invite key is required');
+        const r = await fetch(API + '/api/webapp/users/self-register', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password, inviteKey, rememberMe }),
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || 'Registration failed');
+      } else {
+        const r = await fetch(API + '/api/auth/login', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password, rememberMe }),
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || 'Invalid credentials');
+      }
+      // Success — return to the requested local path (e.g. /serve/<app>/)
+      // if one was passed via ?returnTo=..., otherwise open the main app.
+      const params = new URLSearchParams(window.location.search);
+      const rawReturnTo = params.get('returnTo') || '';
+      const safeReturnTo = (
+        rawReturnTo.startsWith('/')
+        && !rawReturnTo.startsWith('//')
+        && !rawReturnTo.includes('\\')
+        && !/^\/login(?:[/?#]|$)/.test(rawReturnTo)
+      ) ? rawReturnTo : '';
+      window.location.href = safeReturnTo || (BASE + '/');
+    } catch (err) {
+      errEl.textContent = err.message || 'Connection error';
+      errEl.style.display = 'block';
+      submitBtn.disabled = false;
+    }
+  });
+
+  // Legacy Petri mote backdrop is hidden under Lumina (#particles { display: none !important }),
+  // so avoid running a dead 60fps 2D canvas RAF loop while it is hidden.
+  const canvas = document.getElementById('particles');
+  if (canvas && getComputedStyle(canvas).display !== 'none') {
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      let w, h, parts;
+      function cssVar(name, fallback) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+      }
+      function particlePalette() {
+        return [
+          cssVar('--accent3', '#e38b5f'),
+          cssVar('--accent', '#8eb77c'),
+          cssVar('--info', '#7aa7d6'),
+        ];
+      }
+      function resize() {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+        const colors = particlePalette();
+        parts = Array.from({ length: Math.min(72, Math.max(38, Math.round((w * h) / 26000))) }, (_, i) => ({
+          x: Math.random() * w, y: Math.random() * h,
+          vx: (Math.random() - 0.5) * 0.18, vy: (Math.random() - 0.5) * 0.18,
+          r: Math.random() * 2.1 + 0.6,
+          a: Math.random() * 0.16 + 0.08,
+          color: colors[i % colors.length],
+        }));
+      }
+      resize();
+      window.addEventListener('resize', resize);
+      function tick() {
+        ctx.clearRect(0, 0, w, h);
+        ctx.globalCompositeOperation = themeName === 'light' ? 'multiply' : 'screen';
+        for (const p of parts) {
+          p.x += p.vx; p.y += p.vy;
+          if (p.x < 0) p.x += w; if (p.x > w) p.x -= w;
+          if (p.y < 0) p.y += h; if (p.y > h) p.y -= h;
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = p.a;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+        requestAnimationFrame(tick);
+      }
+      tick();
+    }
+  }
+})();
+</script>
+</body>
+</html>

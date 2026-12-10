@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Persona — starting up…</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=261207-persona1" />
+  <link rel="shortcut icon" href="favicon.ico?v=261207-persona1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <script>
+    (function () {
+      try {
+        const raw = localStorage.getItem('lumina:oled');
+        if (raw !== 'false' && raw !== '0') document.documentElement.classList.add('lumina-oled');
+      } catch {
+        document.documentElement.classList.add('lumina-oled');
+      }
+    })();
+  </script>
+  <!-- Auto-reload until the agent's HTTP server takes over the port.
+       Once Node binds, the next request lands on the real /graph and
+       this splash is gone. -->
+  <meta http-equiv="refresh" content="2" />
+  <style>
+    :root {
+      --bg: #050508;
+      --ink: #f3f3f7;
+      --ink-muted: rgba(243, 243, 247, 0.62);
+      --ink-dim: rgba(243, 243, 247, 0.36);
+      --accent: #38e0ff;
+    }
+    html.lumina-oled {
+      --bg: #000000;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Inter", sans-serif;
+      overflow: hidden;
+    }
+    body {
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 24% 32%, rgba(92,51,255,0.14) 0%, transparent 45%),
+        radial-gradient(circle at 76% 68%, rgba(15,230,255,0.12) 0%, transparent 48%),
+        radial-gradient(circle at 55% 84%, rgba(255,77,26,0.10) 0%, transparent 42%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 24px;
+      animation: fade-in 0.5s ease-out;
+    }
+    html.lumina-oled body {
+      background-image: none;
+    }
+    @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
+
+    .mark-wrap {
+      width: 112px; height: 112px;
+      display: grid; place-items: center;
+      position: relative;
+    }
+    .mark-wrap canvas, .mark-wrap svg {
+      width: 112px; height: 112px; display: block;
+    }
+
+    .label {
+      font-size: 16px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+      color: var(--ink-muted);
+      text-align: center;
+    }
+    .label .accent { color: var(--ink); font-weight: 600; }
+    .sub {
+      font-size: 12px;
+      color: var(--ink-dim);
+      letter-spacing: 0.03em;
+    }
+    .pulse {
+      display: inline-block;
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px rgba(56, 224, 255, 0.8);
+      margin-right: 9px;
+      vertical-align: middle;
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.35; transform: scale(0.75); }
+      50%      { opacity: 1.0; transform: scale(1.05); }
+    }
+  </style>
+</head>
+<body>
+  <div class="mark-wrap">
+    <canvas id="boot-orb" width="224" height="224" aria-hidden="true"></canvas>
+    <svg id="boot-fallback" style="display:none" viewBox="-1 -1 2 2" width="112" height="112" aria-hidden="true">
+      <defs>
+        <radialGradient id="b-ring" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#000"/><stop offset="56%" stop-color="#000"/>
+          <stop offset="68%" stop-color="#ff3608"/><stop offset="76%" stop-color="#ffc012"/>
+          <stop offset="84%" stop-color="#22f568"/><stop offset="91%" stop-color="#0ce6ff"/>
+          <stop offset="97%" stop-color="#1545ff"/><stop offset="100%" stop-color="#5a1ef0"/>
+        </radialGradient>
+      </defs>
+      <circle cx="0" cy="0" r="0.96" fill="url(#b-ring)"/>
+      <circle cx="0" cy="0" r="0.60" fill="#000"/>
+      <circle cx="0" cy="0" r="0.95" fill="none" stroke="#8cb6ff" stroke-opacity="0.55" stroke-width="0.045"/>
+    </svg>
+  </div>
+
+  <div class="label">
+    <span class="pulse"></span><span class="accent">Persona</span> is starting up…
+  </div>
+  <div class="sub">This page will refresh when ready.</div>
+
+  <script>
+    (function () {
+      const cv = document.getElementById('boot-orb');
+      const fb = document.getElementById('boot-fallback');
+      const gl = cv && cv.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: true });
+      if (!gl) { if (cv) cv.style.display = 'none'; if (fb) fb.style.display = 'block'; return; }
+      const vsSrc = 'attribute vec2 a_pos; void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }';
+      const fsSrc = `precision highp float;
+        uniform vec2 u_res; uniform float u_t;
+        float sq(float x){return x*x;}
+        float safeAtan(float y,float x){return atan(y, abs(x)<1e-5?1e-5:x);}
+        vec3 spec(float s){
+          vec3 c=mix(vec3(0.76,0.03,0.03),vec3(1.0,0.24,0.04),smoothstep(0.0,0.14,s));
+          c=mix(c,vec3(1.0,0.72,0.08),smoothstep(0.12,0.28,s));
+          c=mix(c,vec3(0.14,0.96,0.42),smoothstep(0.28,0.46,s));
+          c=mix(c,vec3(0.05,0.90,1.00),smoothstep(0.44,0.64,s));
+          c=mix(c,vec3(0.04,0.26,1.00),smoothstep(0.62,0.82,s));
+          return mix(c,vec3(0.42,0.10,0.96),smoothstep(0.80,1.0,s));
+        }
+        void main(){
+          float m=max(min(u_res.x,u_res.y),1.0);
+          vec2 p=(gl_FragCoord.xy-0.5*u_res)/(0.465*m);
+          float r=length(p);
+          float aa=max(0.006,1.55/m);
+          float a=1.0-smoothstep(1.0-aa,1.0+aa,r);
+          if(a<=0.001){gl_FragColor=vec4(0.0);return;}
+          float ang=safeAtan(p.y,p.x);
+          float w=0.034*sin(ang-0.7*u_t)+0.032*sin(2.0*ang+1.1*u_t)+0.020*sin(3.0*ang-1.5*u_t);
+          float r0=clamp(0.76+w,0.63,0.87);
+          float span=max(0.07,0.974-r0)*0.90;
+          float wall=1.0-smoothstep(0.945,0.985,r);
+          vec3 lin=vec3(0.0);
+          for(int i=0;i<7;i++){
+            float u=float(i)/6.0;
+            float rp=r0+(0.02+0.87*(0.8*u+0.2*u*u))*span;
+            float sig=span*(0.11+0.12*u);
+            float b=exp(-sq((r-rp)/max(sig,0.008)));
+            float ig=smoothstep(r0-0.038,r0+0.004,r);
+            lin+=spec(u)*(b*ig*mix(1.0,wall,smoothstep(0.32,0.84,u))*0.62);
+          }
+          float rim=exp(-sq((r-0.986)/0.009))*(0.55+0.40*cos(2.0*ang-0.9*u_t));
+          lin+=vec3(0.36,0.52,0.88)*rim*0.85;
+          vec3 col=(lin*(1.08+0.25*lin))/(1.0+0.85*lin);
+          gl_FragColor=vec4(clamp(col,0.0,1.0),a);
+        }`;
+      const cmp = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null; };
+      const vs = cmp(gl.VERTEX_SHADER, vsSrc), fs = cmp(gl.FRAGMENT_SHADER, fsSrc);
+      if (!vs || !fs) { cv.style.display = 'none'; fb.style.display = 'block'; return; }
+      const p = gl.createProgram(); gl.attachShader(p, vs); gl.attachShader(p, fs); gl.linkProgram(p);
+      gl.useProgram(p);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(p, 'a_pos'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      const uRes = gl.getUniformLocation(p, 'u_res'), uT = gl.getUniformLocation(p, 'u_t');
+      gl.viewport(0, 0, cv.width, cv.height);
+      let rafId = 0;
+      cv.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        cv.style.display = 'none';
+        if (fb) fb.style.display = 'block';
+      }, false);
+      const t0 = performance.now();
+      (function tick(now) {
+        if (gl.isContextLost()) return;
+        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform2f(uRes, cv.width, cv.height); gl.uniform1f(uT, (now - t0) * 0.001);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        rafId = requestAnimationFrame(tick);
+      })(t0);
+    })();
+  </script>
+</body>
+</html>

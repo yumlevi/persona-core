@@ -1,0 +1,23 @@
+{
+  "id": "spore-code",
+  "name": "Persona Code",
+  "version": "1.0.0",
+  "kind": "app",
+  "entry": "./index.js",
+  "depends": ["session-graph"],
+  "description": "Persona Code app: CLI/mobile coding client integration, /api/spore-code auth/session routes, session:start/session:end WS handlers, Persona Code settings, project-context + plan-mode prompt sections, webapp self-register team-key gate, code-index/client tools, and graph_update temp-tagging middleware. Depends on session-graph for session-node persistence, note_discovery, recall-skip heuristics, and per-turn breadcrumbs.",
+  "category": "client",
+  "app": {
+    "id": "spore-code",
+    "label": "Code",
+    "apiPrefix": "/api/spore-code",
+    "dock": false,
+    "projectGraphRole": "project",
+    "extensionPoints": [
+      "code-client",
+      "client-tool",
+      "routing-preset",
+      "benchmark-runner"
+    ]
+  }
+}

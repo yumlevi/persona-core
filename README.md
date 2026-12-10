@@ -1,0 +1,52 @@
+# Persona Core
+
+Persona Core is a persistent AI agent runtime with scoped SQLite knowledge graphs, a Lumina web control panel, multi-channel gateways (Telegram, Slack, Discord), model/profile routing, local and remote tools, and a hot-reloadable plugin system.
+
+## Highlights
+
+- **Web Control Panel (Lumina + OLED)** — Real-time streaming chat, per-chat Personal/Work auth profiles, inline chat widgets, versioned HTML/Markdown/SVG artifacts, interactive memory graph explorer, and settings UI.
+- **Scoped Knowledge Graphs** — Separate per-user, per-project, and shared General Knowledge Base graphs backed by SQLite with automatic learning, distillation, rollback journal, and memory auditing.
+- **Persona Code & Persona Desktop Bridge** — Authenticated WebSocket gateway supporting local tool execution, remote session discovery, per-message delete/rewind, and Computer Use companion nodes (`plugins/persona-companion`).
+- **Extensible Plugins** — Provider plugins (Anthropic, Claude Code subscription, OpenAI, Gemini, OpenRouter, Z.ai, local OpenAI-compatible), voice (ElevenLabs, Deepgram, Whisper), browser automation (Zendriver, Playwright), SSH sidecar, cron, compute clusters, and chat channels.
+- **Self-Edit Supervisor** — Safe checkpointed runtime updates with automatic rollback if a restart fails health checks.
+
+## Quick Start
+
+### Node.js (22+)
+```bash
+npm --prefix src install
+node --test tests/**/*.test.js
+npm --prefix src start
+```
+
+### Docker
+```bash
+docker build -t persona:latest -f src/Dockerfile .
+docker run -d --name persona \
+  -p 18801:18801 \
+  -v persona-data:/data \
+  -v persona-workspace:/workspace \
+  persona:latest
+```
+
+Copy `.env.example` to `.env` (or configure providers in the Web UI under Settings → Providers).
+
+## Repository Layout
+
+- `src/app.js` / `src/index.js` — Runtime bootstrap for config, graphs, sessions, tools, agent loop, workers, plugins, and gateways.
+- `src/agent/` — Agent loop, sessions, compaction, verification harnesses, and untrusted-content guards.
+- `src/gateways/` — Web HTTP/WebSocket gateway, chat session storage, pairing, and channel management.
+- `src/graph/` — SQLite knowledge graph engine, scoped retrieval, history/rollback, and General KB distillation.
+- `src/providers/` — Multi-provider registry and Personal/Work auth profile routing.
+- `plugins/` — Bundled provider, channel, voice, browser, companion, and workflow plugins.
+- `src/static/` — Lumina WebUI frontend assets.
+- `src/settings/` — Canonical settings registry, validators, and model routing presets.
+- `src/tools/` — Built-in tool implementations, delegation, package vetting, and SSH management.
+- `src/workers/` — Learner, maintainer, janitor, backup, and distillation background workers.
+- `tests/` — Node test suite (`node --test`).
+
+## Companion Clients
+
+- **Terminal CLI**: [`persona-code`](https://github.com/yumlevi/persona-code)
+- **Desktop App**: [`persona-desktop`](https://github.com/yumlevi/persona-desktop)
+- **Android App**: [`persona-android`](https://github.com/yumlevi/persona-android)

@@ -1,0 +1,2425 @@
+/* lumina.css — the Spore Lumina shell (design export v1.0.0, 2026-12-04).
+   Loaded last. Everything is scoped to html.lumina so the rules outrank the
+   older per-panel stylesheets without editing them.
+
+   Part 1  tokens + type (all widths)
+   Part 2  shell: sidebar, stage, prism, top bar (html.lumina-on, set by lumina.js)
+   Part 3  chat, home, composer
+   Part 4  the older panes shown as full-stage views
+   Part 5  command palette, small pieces */
+
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('/fonts/inter.woff2?v=lumina1') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/ibm-plex-mono-400.woff2?v=lumina1') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('/fonts/ibm-plex-mono-500.woff2?v=lumina1') format('woff2'); }
+
+/* ═══ Part 1: tokens ═══════════════════════════════════════════════════════
+   !important on the custom properties so a stored light-theme preference
+   (applied as inline style on <html>) cannot half-apply: Lumina is dark only. */
+html.lumina:root {
+  color-scheme: dark !important;
+
+  --lu-sidebar: #111116;
+  --lu-main: #15151b;
+  --lu-elevated: #1b1b23;
+  --lu-card: rgba(255, 255, 255, 0.028);
+  --lu-card-hover: rgba(255, 255, 255, 0.052);
+  --lu-glass: rgba(17, 17, 24, 0.78);
+  --lu-composer: rgba(20, 20, 27, 0.92);
+  --lu-border: rgba(255, 255, 255, 0.075);
+  --lu-border-strong: rgba(255, 255, 255, 0.14);
+  --lu-text: #f3f3f7;
+  --lu-soft: rgba(243, 243, 247, 0.78);
+  --lu-muted: rgba(243, 243, 247, 0.48);
+  --lu-muted-2: rgba(243, 243, 247, 0.30);
+  --lu-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --lu-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --lu-r-sm: 7px; --lu-r-md: 10px; --lu-r-lg: 14px; --lu-r-xl: 16px;
+  --lu-chat-max: clamp(780px, 78%, 1440px);
+  --lu-home-max: clamp(620px, 58%, 880px);
+  --lu-stage-pad: clamp(24px, 2.2vw, 48px);
+
+  /* Living accent. lumina.js rewrites these every frame from the same state
+     weights that drive the prism, so nothing snaps on a state change. */
+  --glow-rgb: 158, 102, 255;
+  --glow-rgb-2: 88, 212, 255;
+  --glow-rgb-3: 255, 118, 72;
+
+  /* The older stylesheets read these. */
+  --bg: #15151b !important; --surface: #17171e !important; --panel: #1b1b23 !important; --element: #23232d !important;
+  --border: rgba(255, 255, 255, 0.075) !important; --border-active: rgba(255, 255, 255, 0.16) !important; --border-subtle: rgba(255, 255, 255, 0.05) !important;
+  --graph-hair: rgba(255, 255, 255, 0.075) !important;
+  --graph-bg: #121218 !important; --graph-cream: #121218 !important;
+  --graph-glow-1: rgba(158, 102, 255, 0.05) !important;
+  --graph-glow-2: rgba(88, 212, 255, 0.04) !important;
+  --graph-glow-3: rgba(255, 118, 72, 0.03) !important;
+  --hl-rgb: 255, 255, 255 !important;
+  --text: rgba(243, 243, 247, 0.78) !important; --text-dim: rgba(243, 243, 247, 0.48) !important;
+  --text-bright: #f3f3f7 !important; --text-muted: rgba(243, 243, 247, 0.34) !important;
+  --accent: #a892ff !important; --accent2: #6fd0f5 !important; --accent3: #ff8a5c !important;
+  --danger: #f87171 !important; --warn: #fbbf24 !important; --success: #34d399 !important; --info: #60a5fa !important;
+
+  --md-heading: #ffffff !important; --md-heading-marker: #ffffff !important;
+  --md-link: #9cc4ff !important; --md-link-text: #ffffff !important;
+  --md-code: #e6e7f2 !important; --md-code-bg: rgba(255, 255, 255, 0.06) !important;
+  --md-code-block-bg: rgba(10, 10, 14, 0.62) !important; --md-code-block-border: rgba(255, 255, 255, 0.075) !important;
+  --md-blockquote: rgba(243, 243, 247, 0.62) !important; --md-blockquote-border: rgba(255, 255, 255, 0.22) !important;
+  --md-emph: rgba(243, 243, 247, 0.92) !important; --md-strong: #ffffff !important;
+  --md-list-marker: rgba(243, 243, 247, 0.4) !important; --md-hr: rgba(255, 255, 255, 0.075) !important;
+  --md-table-header-bg: rgba(255, 255, 255, 0.04) !important; --md-table-border: rgba(255, 255, 255, 0.09) !important;
+
+  --diff-added: #34d399 !important; --diff-added-bg: rgba(52, 211, 153, 0.09) !important;
+  --diff-removed: #f87171 !important; --diff-removed-bg: rgba(248, 113, 113, 0.08) !important;
+  --diff-context: rgba(243, 243, 247, 0.48) !important; --diff-hunk: #9cc4ff !important;
+  --diff-line-num: rgba(243, 243, 247, 0.30) !important;
+
+  /* Node type colours from the design tokens. */
+  --node-self: #ffffff !important; --node-person: #fbbf24 !important; --node-channel: #f472b6 !important;
+  --node-concept: #c084fc !important; --node-rule: #2dd4bf !important; --node-project: #34d399 !important;
+  --node-tool: #fb923c !important; --node-memory: #c084fc !important; --node-skill: #a3e635 !important;
+  --node-capability: #2dd4bf !important; --node-event: #f87171 !important; --node-preference: #f472b6 !important;
+  --node-organization: #fb923c !important; --node-topic: #8b8fa3 !important; --node-location: #a3e635 !important;
+  --node-default: #60a5fa !important;
+
+  --font-body: var(--lu-font) !important;
+  --font-mono: var(--lu-mono) !important;
+  --font-serif: var(--lu-font) !important;
+}
+
+html.lumina body {
+  background: var(--lu-main);
+  color: var(--lu-text);
+  font-variation-settings: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+html.lumina ::selection { background: rgba(var(--glow-rgb), 0.34); color: #fff; }
+html.lumina [hidden] { display: none !important; }
+
+/* ═══ First-run setup and the per-user wizard (all widths) ═════════════════ */
+html.lumina #onboarding-overlay { background: var(--lu-main); background-image: none; font-family: var(--lu-font); color-scheme: dark; }
+html.lumina #ob-prism { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .9; }
+html.lumina #onboarding-box {
+  position: relative; z-index: 1; width: 640px; border-radius: 16px; border: 1px solid var(--lu-border-strong);
+  background: rgba(17, 17, 24, 0.82); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+html.lumina #onboarding-head { padding: 22px 28px 16px; border-bottom: 1px solid var(--lu-border); }
+html.lumina #onboarding-head h2 { font: 600 22px/1.25 var(--lu-font); letter-spacing: -0.02em; color: #fff; }
+html.lumina #onboarding-head .ob-sub { font: 13px var(--lu-font); letter-spacing: 0; text-transform: none; color: var(--lu-muted); margin-bottom: 14px; }
+html.lumina #onboarding-dots span { height: 3px; background: rgba(255, 255, 255, .1); }
+html.lumina #onboarding-dots span.done { background: rgba(var(--glow-rgb), .55); }
+html.lumina #onboarding-dots span.active { background: rgb(var(--glow-rgb-2)); }
+html.lumina #onboarding-body { font-size: 14px; line-height: 1.6; color: var(--lu-soft); }
+html.lumina #onboarding-body h3, html.lumina #onboarding-body .ob-welcome-text h3 { font: 600 18px/1.3 var(--lu-font); letter-spacing: -0.02em; color: #fff !important; background: none !important; -webkit-text-fill-color: #fff !important; }
+html.lumina #onboarding-body p, html.lumina #onboarding-body .ob-note { font-size: 13.5px; line-height: 1.6; color: var(--lu-soft); }
+html.lumina #onboarding-body .ob-note { color: var(--lu-muted); }
+html.lumina #onboarding-body strong { color: #fff; font-weight: 500; }
+html.lumina #onboarding-body label { font: 500 12.5px/1.4 var(--lu-font); letter-spacing: 0; text-transform: none; color: var(--lu-soft); }
+html.lumina #onboarding-body input:not([type=checkbox]):not([type=radio]):not([type=range]), html.lumina #onboarding-body select, html.lumina #onboarding-body textarea {
+  min-height: 38px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--lu-border); background: rgba(10, 10, 14, 0.55); color: #fff; font: 13.5px var(--lu-font);
+}
+html.lumina #onboarding-body input:focus, html.lumina #onboarding-body select:focus, html.lumina #onboarding-body textarea:focus { border-color: rgba(var(--glow-rgb), .62); box-shadow: 0 0 0 3px rgba(var(--glow-rgb), .14); outline: none; }
+html.lumina #onboarding-body [style*="border:1px solid var(--border)"] { border-radius: 12px !important; background: rgba(255, 255, 255, 0.022); }
+html.lumina #onboarding-foot { padding: 14px 28px; border-top: 1px solid var(--lu-border); }
+html.lumina .ob-btn {
+  height: 38px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--lu-border-strong); background: rgba(255, 255, 255, 0.03);
+  font: 500 13px var(--lu-font); letter-spacing: 0; color: var(--lu-text);
+}
+html.lumina .ob-btn:hover { border-color: rgba(255, 255, 255, 0.24); background: rgba(255, 255, 255, 0.07); }
+html.lumina .ob-btn.primary {
+  border: 0; color: #0b0b10; font-weight: 600; background: linear-gradient(135deg, rgba(var(--glow-rgb), 0.92), rgba(var(--glow-rgb-2), 0.85));
+  box-shadow: 0 0 16px rgba(var(--glow-rgb), 0.3);
+}
+html.lumina .ob-btn.primary:hover { opacity: 1; filter: brightness(1.08); }
+html.lumina .ob-btn:focus-visible { outline: 2px solid rgba(var(--glow-rgb), .8); outline-offset: 2px; }
+/* The welcome mark is the Chromatic Meniscus Orb; the SVG orb is its no-WebGL fallback. */
+html.lumina .ob-hero-wrap { flex: 0 0 180px; display: flex; align-items: center; justify-content: center; position: relative; }
+html.lumina .ob-hero-wrap canvas { width: 96px; height: 96px; display: block; cursor: pointer; }
+html.lumina #ob-hero-mark svg { width: 96px; height: 96px; }
+html.lumina #ob-brand-mark svg { width: 24px; height: 24px; }
+
+/* Nothing above this line changes layout. Everything below is the shell, and applies
+   only once lumina.js has built it (it adds `lumina-on` to <html>). On a phone-width
+   first load the script stays out and the older mobile layout is used as before. */
+
+/* The old shell rendered at 80% through a transform. Lumina is drawn 1:1. */
+html.lumina-on:root { --spore-core-scale: 1 !important; }
+
+/* ═══ Part 2: shell ════════════════════════════════════════════════════════ */
+html.lumina-on #app { display: flex; flex-direction: row; background: var(--lu-main); }
+html.lumina-on #app.hidden { display: none; }
+html.lumina-on #mobile-nav,
+html.lumina-on #desktop-dock,
+html.lumina-on .collapse-tab,
+html.lumina-on #chat-header,
+html.lumina-on #util-bar,
+html.lumina-on #chat-resize-handle,
+html.lumina-on #canvas-tabs:not(.has-code),
+html.lumina-on #theme-toggle,
+html.lumina-on #tmi-tour { display: none !important; }
+
+/* ── Sidebar ── */
+html.lumina-on #lu-sidebar {
+  width: 252px; flex: 0 0 252px; height: 100%; order: -10;
+  background: var(--lu-sidebar); border-right: 1px solid var(--lu-border);
+  display: flex; flex-direction: column; padding: 16px 12px 14px;
+  transition: width .25s cubic-bezier(.22, 1, .36, 1), flex-basis .25s cubic-bezier(.22, 1, .36, 1), padding .25s ease, opacity .2s ease;
+  z-index: 70; position: relative; font-family: var(--lu-font);
+}
+html.lumina-on body.lu-sidebar-collapsed #lu-sidebar {
+  width: 0; flex-basis: 0; padding-left: 0; padding-right: 0; border-right-width: 0; border-right-color: transparent; overflow: hidden; opacity: 0; pointer-events: none;
+}
+html.lumina-on #lu-sidebar button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+html.lumina-on #lu-sidebar button:focus-visible,
+html.lumina-on #lu-main .lu-btn:focus-visible { outline: 2px solid rgba(var(--glow-rgb), 0.7); outline-offset: 1px; }
+
+html.lumina-on .lu-sb-header { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 14px; }
+html.lumina-on .lu-brand { display: flex; align-items: center; gap: 9px; }
+html.lumina-on .lu-brand-name { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; color: #fff; }
+html.lumina-on .lu-mark { width: 24px; height: 24px; flex-shrink: 0; display: inline-grid; place-items: center; }
+html.lumina-on .lu-mark svg,
+html.lumina-on .lu-mark canvas { width: 22px; height: 22px; display: block; overflow: visible; border-radius: 50%; }
+html.lumina-on .lu-head-actions { display: flex; align-items: center; gap: 2px; }
+html.lumina-on .lu-icon-btn {
+  width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+  color: var(--lu-muted); transition: background .15s ease, color .15s ease;
+}
+html.lumina-on .lu-icon-btn:hover { background: rgba(255, 255, 255, 0.06); color: var(--lu-text); }
+
+html.lumina-on #lu-sidebar .lu-new-chat {
+  width: 100%; height: 38px; border-radius: 10px; border: 1px solid var(--lu-border-strong);
+  background: rgba(255, 255, 255, 0.03); display: flex; align-items: center; justify-content: center; gap: 7px;
+  font-size: 13px; font-weight: 500; color: var(--lu-text); margin-bottom: 12px; flex-shrink: 0;
+  transition: background .15s ease, border-color .15s ease;
+}
+html.lumina-on #lu-sidebar .lu-new-chat:hover { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.22); }
+
+/* ── Sidebar nav active indicator ── */
+html.lumina-on .lu-nav { position: relative; display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }
+html.lumina-on .lu-nav-pill {
+  position: absolute; left: 0; right: 0; top: 0; height: 36px; border-radius: 9px;
+  background: rgba(255, 255, 255, 0.082); border: 1px solid rgba(255, 255, 255, 0.06);
+  pointer-events: none; opacity: 0; z-index: 0;
+  transition: transform .32s cubic-bezier(.22, 1, .36, 1), height .32s cubic-bezier(.22, 1, .36, 1), opacity .2s ease;
+  will-change: transform;
+}
+html.lumina-on .lu-nav-pill.ready { opacity: 1; }
+html.lumina-on #lu-sidebar .lu-nav-btn {
+  position: relative; z-index: 1;
+  height: 36px; padding: 0 10px; border-radius: 9px; display: flex; align-items: center; gap: 10px;
+  font-size: 13.5px; font-weight: 500; color: var(--lu-muted); text-align: left;
+  transition: background .16s ease, color .22s ease;
+}
+html.lumina-on #lu-sidebar .lu-nav-btn:hover { background: rgba(255, 255, 255, 0.04); color: var(--lu-text); }
+html.lumina-on #lu-sidebar .lu-nav-btn.active { background: rgba(255, 255, 255, 0.075); color: #fff; }
+html.lumina-on .lu-nav.has-pill #lu-sidebar .lu-nav-btn.active,
+html.lumina-on #lu-sidebar .lu-nav.has-pill .lu-nav-btn.active { background: transparent; color: #fff; }
+html.lumina-on .lu-count { margin-left: auto; font-size: 11px; font-family: var(--lu-mono); color: var(--lu-muted); }
+html.lumina-on .lu-divider { height: 1px; background: var(--lu-border); margin: 14px 4px; flex-shrink: 0; }
+
+html.lumina-on .lu-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; }
+html.lumina-on .lu-scroll::-webkit-scrollbar { width: 4px; }
+html.lumina-on .lu-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 4px; }
+html.lumina-on .lu-group { margin-bottom: 18px; }
+html.lumina-on .lu-group:empty { display: none; }
+html.lumina-on .lu-group-head {
+  padding: 0 10px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; color: var(--lu-muted-2);
+  text-transform: uppercase;
+}
+html.lumina-on .lu-group-head-bm {
+  display: flex; align-items: center; gap: 5px; color: var(--lu-muted);
+}
+html.lumina-on .lu-group-head-bm svg { opacity: 0.72; flex-shrink: 0; }
+html.lumina-on .lu-group-bookmarked { padding-bottom: 10px; border-bottom: 1px solid var(--lu-border); margin-bottom: 14px; }
+html.lumina-on .lu-group-head-cli,
+html.lumina-on .lu-group-head-desktop {
+  display: flex; align-items: center; gap: 6px; color: var(--lu-muted-2);
+}
+html.lumina-on .lu-group-head-cli svg,
+html.lumina-on .lu-group-head-desktop svg { opacity: 0.72; flex-shrink: 0; }
+html.lumina-on .lu-group-count {
+  margin-left: auto; font: 500 10px var(--lu-mono); padding: 1px 6px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.055); color: var(--lu-muted);
+}
+html.lumina-on .lu-group-head-desktop .lu-group-count {
+  background: rgba(255, 255, 255, 0.055); color: var(--lu-muted);
+}
+html.lumina-on .lu-group-cli { padding-bottom: 10px; border-bottom: 1px solid var(--lu-border); margin-bottom: 14px; }
+html.lumina-on .lu-cli-item { height: auto; min-height: 40px; }
+html.lumina-on #lu-sidebar .lu-cli-item .lu-item-main { padding: 6px 8px 6px 10px; align-items: center; }
+html.lumina-on .lu-cli-copy { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
+html.lumina-on .lu-cli-sub {
+  font: 10.5px var(--lu-mono); color: var(--lu-muted-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html.lumina-on .lu-cli-tag {
+  font: 500 10px var(--lu-mono); text-transform: uppercase; letter-spacing: .04em;
+  padding: 2px 6px; margin-right: 8px; border-radius: 5px; flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.055); color: var(--lu-soft); border: 1px solid var(--lu-border);
+}
+html.lumina-on .lu-cli-tag.warn {
+  background: rgba(var(--glow-rgb), 0.14); color: var(--lu-text); border-color: rgba(var(--glow-rgb), 0.34);
+}
+html.lumina-on .lu-item-dot.online { background: rgba(243, 243, 247, 0.78); box-shadow: 0 0 6px rgba(243, 243, 247, 0.35); }
+html.lumina-on .lu-item-dot.desktop-online { background: rgba(var(--glow-rgb), 0.88); box-shadow: 0 0 7px rgba(var(--glow-rgb), 0.45); }
+html.lumina-on .lu-item-dot.approval { background: rgb(var(--glow-rgb-3)); box-shadow: 0 0 8px rgba(var(--glow-rgb-3), 0.65); animation: lu-pulse 1.1s ease-in-out infinite; }
+html.lumina-on .lu-list { display: flex; flex-direction: column; gap: 1px; }
+html.lumina-on .lu-item {
+  position: relative; height: 32px; border-radius: 8px; display: flex; align-items: center;
+  color: var(--lu-muted); transition: background .14s ease, color .14s ease;
+}
+html.lumina-on .lu-item:hover, html.lumina-on .lu-item:focus-within { background: rgba(255, 255, 255, 0.04); color: var(--lu-text); }
+html.lumina-on .lu-item.active { background: rgba(255, 255, 255, 0.075); color: #fff; }
+html.lumina-on #lu-sidebar .lu-item-main {
+  flex: 1; min-width: 0; height: 100%; padding: 0 10px; display: flex; align-items: center; gap: 8px;
+  font-size: 13px; text-align: left; border-radius: 8px;
+}
+html.lumina-on .lu-item.active .lu-item-main { font-weight: 500; }
+html.lumina-on .lu-item-ic { font-size: 11px; opacity: .55; flex-shrink: 0; width: 6px; text-align: center; }
+html.lumina-on .lu-item-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--c, #a855f7); flex-shrink: 0; }
+html.lumina-on .lu-item-dot.busy { background: rgb(var(--glow-rgb)); box-shadow: 0 0 8px rgba(var(--glow-rgb), .9); animation: lu-pulse 1.4s ease-in-out infinite; }
+html.lumina-on .lu-item-dot.waiting {
+  background: transparent;
+  border: 1.5px solid rgba(255, 255, 255, 0.56);
+  box-shadow: 0 0 6px rgba(var(--glow-rgb), 0.25);
+  animation: lu-pulse 2.4s ease-in-out infinite;
+}
+html.lumina-on .lu-item-dot.unread { background: #fff; box-shadow: 0 0 8px rgba(255, 255, 255, .6); }
+html.lumina-on .lu-item-txt { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.lumina-on .lu-item-meta { font-family: var(--lu-mono); font-size: 10px; color: var(--lu-muted-2); padding-right: 10px; flex-shrink: 0; }
+html.lumina-on .lu-item-actions { display: none; align-items: center; gap: 1px; padding-right: 4px; flex-shrink: 0; }
+html.lumina-on .lu-item:hover .lu-item-actions, html.lumina-on .lu-item:focus-within .lu-item-actions { display: flex; }
+html.lumina-on #lu-sidebar .lu-item-act { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: var(--lu-muted); }
+html.lumina-on #lu-sidebar .lu-item-act:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+html.lumina-on #lu-sidebar .lu-item-act.is-bookmarked { color: #f6c453; }
+html.lumina-on #lu-sidebar .lu-item-act.is-bookmarked:hover { color: #ffd97d; }
+html.lumina-on .lu-item-rename {
+  flex: 1; min-width: 0; height: 26px; margin: 0 4px; padding: 0 6px; border-radius: 6px;
+  border: 1px solid rgba(var(--glow-rgb), .5); background: rgba(0, 0, 0, .3); color: #fff; font: 13px var(--lu-font); outline: none;
+}
+html.lumina-on .lu-empty { padding: 2px 10px; font-size: 12px; color: var(--lu-muted-2); }
+@keyframes lu-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+html.lumina-on .lu-footer { padding-top: 10px; display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
+html.lumina-on .lu-status-card {
+  padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.025); border: 1px solid var(--lu-border);
+  position: relative; overflow: hidden;
+}
+html.lumina-on .lu-status-card::before {
+  content: ""; position: absolute; top: -24px; right: -24px; width: 90px; height: 90px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--glow-rgb), 0.24), transparent 70%); pointer-events: none;
+}
+html.lumina-on .lu-ssc-top { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+html.lumina-on .lu-dot { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--glow-rgb)); box-shadow: 0 0 10px rgba(var(--glow-rgb), 0.9); flex-shrink: 0; }
+html.lumina-on .lu-ssc-title { font-size: 12.5px; font-weight: 600; color: #fff; }
+html.lumina-on .lu-ssc-sub:empty { display: none; }
+html.lumina-on .lu-ssc-top { margin-bottom: 3px; }
+html.lumina-on .lu-ssc-sub { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--lu-muted); }
+html.lumina-on .lu-ssc-states { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+html.lumina-on .lu-ssc-pill {
+  height: 24px; border-radius: 6px; font-size: 10.5px; font-weight: 500; color: var(--lu-muted);
+  background: rgba(255, 255, 255, 0.03); border: 1px solid transparent; display: grid; place-items: center;
+  transition: background .4s ease, color .4s ease, border-color .4s ease;
+}
+html.lumina-on .lu-ssc-pill.active { background: rgba(var(--glow-rgb), 0.18); border-color: rgba(var(--glow-rgb), 0.42); color: #fff; }
+html.lumina-on #lu-sidebar .lu-user { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; transition: background .15s ease; }
+html.lumina-on #lu-sidebar .lu-user:hover { background: rgba(255, 255, 255, 0.04); }
+html.lumina-on .lu-user-row { display: flex; align-items: center; gap: 4px; }
+html.lumina-on .lu-user-row .lu-user { flex: 1; min-width: 0; }
+html.lumina-on #lu-sidebar .lu-oled-btn { flex-shrink: 0; color: var(--lu-muted); }
+html.lumina-on #lu-sidebar .lu-oled-btn:hover { background: rgba(255, 255, 255, 0.06); color: var(--lu-text); }
+html.lumina-on #lu-sidebar .lu-oled-btn[aria-checked="true"] { background: rgba(255, 255, 255, 0.08); color: var(--lu-text); }
+html.lumina-on .lu-avatar {
+  width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
+  background: linear-gradient(135deg, rgba(110, 231, 255, 0.22), rgba(168, 85, 247, 0.28));
+  border: 1px solid rgba(255, 255, 255, 0.16); display: grid; place-items: center;
+  font-size: 11px; font-weight: 600; color: #fff; text-transform: lowercase;
+}
+html.lumina-on .lu-user-meta { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; }
+html.lumina-on .lu-user-meta strong { font-size: 13px; font-weight: 500; color: var(--lu-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.lumina-on .lu-user-meta span { font-size: 11px; color: var(--lu-muted); text-transform: capitalize; }
+
+/* ── Stage ── */
+html.lumina-on #lu-main {
+  flex: 1; min-width: 0; height: 100%; position: relative; overflow: hidden; order: 0;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 100%, rgba(var(--glow-rgb), 0.045) 0%, transparent 65%),
+    var(--lu-main);
+  font-family: var(--lu-font);
+}
+html.lumina-on #lu-prism {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0;
+  opacity: 0.4; transition: opacity .9s cubic-bezier(.22, 1, .36, 1);
+}
+html.lumina-on body[data-view="home"] #lu-prism { opacity: 0.92; }
+html.lumina-on body[data-view="settings"] #lu-prism { opacity: 0.38; }
+html.lumina-on body[data-view="chat"][data-state="thinking"] #lu-prism,
+html.lumina-on body[data-view="chat"][data-state="tool"] #lu-prism,
+html.lumina-on body[data-view="chat"][data-state="generating"] #lu-prism { opacity: 0.64; }
+
+html.lumina-on #lu-top {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 45; height: 54px;
+  padding: 0 max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left));
+  display: flex; align-items: center; justify-content: space-between; pointer-events: none;
+}
+html.lumina-on #lu-top > * { pointer-events: auto; }
+html.lumina-on .lu-top-left, html.lumina-on .lu-top-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+html.lumina-on .lu-btn { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+html.lumina-on .lu-expand {
+  width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--lu-border);
+  background: rgba(21, 21, 27, 0.72); backdrop-filter: blur(12px); display: grid; place-items: center; color: var(--lu-soft);
+}
+html.lumina-on .lu-ghost {
+  height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--lu-border);
+  background: rgba(17, 17, 22, 0.55); backdrop-filter: blur(14px);
+  font-size: 12px; font-weight: 500; color: var(--lu-soft);
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+html.lumina-on .lu-ghost:hover { background: rgba(255, 255, 255, 0.09); border-color: var(--lu-border-strong); color: #fff; }
+html.lumina-on .lu-top-bookmark {
+  width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--lu-border);
+  background: rgba(17, 17, 22, 0.55); backdrop-filter: blur(14px);
+  display: inline-grid; place-items: center; color: var(--lu-soft);
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+html.lumina-on .lu-top-bookmark[hidden] { display: none; }
+html.lumina-on .lu-top-bookmark:hover { background: rgba(255, 255, 255, 0.09); border-color: var(--lu-border-strong); color: #fff; }
+html.lumina-on .lu-top-bookmark.is-bookmarked { color: #f6c453; border-color: rgba(246, 196, 83, 0.34); background: rgba(246, 196, 83, 0.10); }
+html.lumina-on .lu-top-bookmark.is-bookmarked:hover { color: #ffd97d; background: rgba(246, 196, 83, 0.16); border-color: rgba(246, 196, 83, 0.5); }
+html.lumina-on .lu-live {
+  height: 30px; padding: 0 12px; border-radius: 999px; background: rgba(17, 17, 22, 0.62);
+  border: 1px solid rgba(var(--glow-rgb), 0.30); backdrop-filter: blur(14px);
+  display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 500; color: #fff; white-space: nowrap;
+}
+html.lumina-on .lu-live .lu-dot { width: 6px; height: 6px; }
+html.lumina-on .lu-live.offline { border-color: rgba(248, 113, 113, .4); }
+html.lumina-on .lu-live.offline .lu-dot { background: #f87171; box-shadow: 0 0 10px rgba(248, 113, 113, .9); }
+html.lumina-on .lu-cli-pill {
+  height: 30px; max-width: min(56vw, 460px); padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--lu-border-strong); background: rgba(17, 17, 22, 0.68);
+  backdrop-filter: blur(14px); display: inline-flex; align-items: center; gap: 7px;
+  font-size: 12px; color: var(--lu-text); min-width: 0;
+}
+html.lumina-on .lu-cli-pill[hidden] { display: none; }
+html.lumina-on .lu-cli-pill-dot {
+  width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+  background: rgba(243, 243, 247, 0.82); box-shadow: 0 0 7px rgba(243, 243, 247, 0.35);
+}
+html.lumina-on .lu-cli-pill.is-desktop { border-color: rgba(var(--glow-rgb), 0.32); }
+html.lumina-on .lu-cli-pill.is-desktop .lu-cli-pill-dot { background: rgb(var(--glow-rgb)); box-shadow: 0 0 8px rgba(var(--glow-rgb), 0.65); }
+html.lumina-on .lu-cli-pill.is-desktop .lu-cli-pill-kind { color: var(--lu-soft); }
+html.lumina-on .lu-cli-pill.offline { border-color: rgba(248, 113, 113, 0.32); }
+html.lumina-on .lu-cli-pill.offline .lu-cli-pill-dot { background: #f87171; box-shadow: 0 0 8px rgba(248, 113, 113, 0.65); }
+html.lumina-on .lu-cli-pill-kind {
+  font: 500 10.5px var(--lu-mono); text-transform: uppercase; letter-spacing: .05em;
+  color: var(--lu-muted); flex-shrink: 0;
+}
+html.lumina-on .lu-cli-pill.offline .lu-cli-pill-kind { color: #fca5a5; }
+html.lumina-on .lu-cli-pill-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+html.lumina-on .lu-cli-pill-meta { font: 11px var(--lu-mono); color: var(--lu-muted); white-space: nowrap; flex-shrink: 0; }
+html.lumina-on .lu-cli-offline-note {
+  margin: 0 auto 8px; max-width: var(--lu-chat-col, 740px); padding: 8px 12px; border-radius: 10px;
+  border: 1px solid rgba(248, 113, 113, 0.30); background: rgba(248, 113, 113, 0.08);
+  color: #fecaca; font-size: 12.5px; text-align: center;
+}
+html.lumina-on .lu-cli-offline-note[hidden] { display: none; }
+html.lumina-on .lu-tool-approval {
+  max-width: 520px; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid rgba(251, 191, 36, 0.34); background: rgba(251, 191, 36, 0.07);
+  display: flex; flex-direction: column; gap: 8px;
+}
+html.lumina-on .lu-tool-approval.dangerous {
+  border-color: rgba(248, 113, 113, 0.45); background: rgba(248, 113, 113, 0.09);
+}
+html.lumina-on .lu-tool-approval.resolved { opacity: 0.68; border-color: var(--lu-border); background: rgba(255, 255, 255, 0.03); }
+html.lumina-on .lu-ta-head { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #fff; }
+html.lumina-on .lu-ta-badge {
+  font: 600 10px var(--lu-mono); text-transform: uppercase; letter-spacing: .05em;
+  padding: 2px 6px; border-radius: 5px; background: rgba(251, 191, 36, 0.18); color: #fde68a;
+}
+html.lumina-on .lu-tool-approval.dangerous .lu-ta-badge { background: rgba(248, 113, 113, 0.22); color: #fecaca; }
+html.lumina-on .lu-ta-summary { font: 12px var(--lu-mono); color: var(--lu-soft); word-break: break-word; }
+html.lumina-on .lu-ta-actions { display: flex; align-items: center; gap: 8px; }
+html.lumina-on .lu-ta-btn {
+  height: 28px; padding: 0 12px; border-radius: 7px; font-size: 12px; font-weight: 500;
+  border: 1px solid var(--lu-border-strong); background: rgba(255, 255, 255, 0.06); color: #fff;
+}
+html.lumina-on .lu-ta-btn.allow:hover:not(:disabled) { background: rgba(52, 211, 153, 0.22); border-color: rgba(52, 211, 153, 0.5); }
+html.lumina-on .lu-ta-btn.deny:hover:not(:disabled) { background: rgba(248, 113, 113, 0.22); border-color: rgba(248, 113, 113, 0.5); }
+html.lumina-on .lu-ta-btn:disabled { opacity: 0.45; cursor: default; }
+html.lumina-on .lu-ta-status { font: 11.5px var(--lu-mono); color: var(--lu-muted); margin-left: 4px; }
+
+/* ═══ Part 3: chat, home, composer ═════════════════════════════════════════ */
+html.lumina-on #chat-panel,
+html.lumina-on #chat-panel.collapsed,
+html.lumina-on #chat-panel.chat-floating,
+html.lumina-on #chat-panel.fill-remaining {
+  position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important;
+  max-width: none !important; max-height: none !important; min-width: 0 !important; min-height: 0 !important;
+  background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  backdrop-filter: none !important; resize: none !important; transform: none;
+  display: flex !important; flex-direction: column; z-index: 2; order: 0; overflow: hidden; transition: none;
+}
+html.lumina-on #chat-panel.collapsed > * { visibility: visible; pointer-events: auto; }
+html.lumina-on body:not([data-view="chat"]):not([data-view="home"]) #chat-panel { display: none !important; }
+
+html.lumina-on #chat-messages {
+  flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 72px var(--lu-stage-pad) 26px; gap: 22px;
+  display: flex; flex-direction: column; background: transparent;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .08) transparent;
+}
+html.lumina-on #chat-messages::-webkit-scrollbar { width: 6px; }
+html.lumina-on #chat-messages::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 6px; }
+html.lumina-on #chat-messages > * { width: 100%; max-width: var(--lu-chat-max); margin-left: auto; margin-right: auto; }
+html.lumina-on #chat-welcome { display: none !important; }
+
+html.lumina-on .chat-row { align-items: flex-start; gap: 9px; }
+html.lumina-on .chat-row.user { flex-direction: row; justify-content: flex-end; }
+html.lumina-on .chat-row.user .chat-avatar { display: none; }
+html.lumina-on .chat-row .chat-msg.user,
+html.lumina-on .chat-msg.user {
+  max-width: 78%; padding: 12px 16px; border-radius: 16px 16px 4px 16px;
+  background: rgba(24, 24, 33, 0.82); border: 1px solid var(--lu-border-strong); backdrop-filter: blur(16px);
+  box-shadow: none; font-size: 14.5px; line-height: 1.6; color: #fff;
+}
+html.lumina-on .chat-avatar.assistant {
+  width: 22px; height: 22px; flex: 0 0 22px; margin-top: 2px; border: 0; background: none; border-radius: 50%;
+  display: grid; place-items: center; color: #fff;
+}
+html.lumina-on .chat-avatar.assistant svg { width: 20px; height: 20px; display: block; }
+html.lumina-on .chat-row.assistant .chat-msg,
+html.lumina-on .chat-msg.assistant {
+  max-width: calc(100% - 31px); flex: 1 1 auto; padding: 0; font-size: 14.5px; line-height: 1.72; color: var(--lu-soft);
+}
+html.lumina-on .chat-msg p { margin: 0 0 14px; }
+html.lumina-on .chat-msg p:last-child { margin-bottom: 0; }
+html.lumina-on .chat-msg strong { font-weight: 500; }
+html.lumina-on .chat-msg em { font-style: italic; }
+html.lumina-on .chat-msg h1, html.lumina-on .chat-msg h2, html.lumina-on .chat-msg h3, html.lumina-on .chat-msg h4 {
+  margin: 20px 0 8px; font-weight: 600; letter-spacing: -0.01em; color: #fff; border-bottom: 0; padding-bottom: 0;
+}
+html.lumina-on .chat-msg h1 { font-size: 19px; } html.lumina-on .chat-msg h2 { font-size: 17px; }
+html.lumina-on .chat-msg h3 { font-size: 15.5px; } html.lumina-on .chat-msg h4 { font-size: 14.5px; }
+html.lumina-on .chat-msg > :first-child { margin-top: 0; }
+html.lumina-on .chat-msg ul, html.lumina-on .chat-msg ol { margin: 0 0 14px; padding-left: 22px; }
+html.lumina-on .chat-msg li { margin: 5px 0; }
+html.lumina-on .chat-msg code {
+  font-family: var(--lu-mono) !important; font-size: 0.88em; padding: 2px 6px; border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06); color: #e6e7f2;
+}
+html.lumina-on .chat-msg pre {
+  margin: 14px 0 16px; padding: 13px 15px; border-radius: 12px; border: 1px solid var(--lu-border);
+  background: rgba(14, 14, 20, 0.78); backdrop-filter: blur(16px); font-size: 12.5px; line-height: 1.65;
+}
+html.lumina-on .chat-msg pre code { background: none; padding: 0; color: var(--lu-soft); font-size: inherit; }
+html.lumina-on .chat-msg table {
+  display: table; width: 100%; margin: 14px 0 16px; border-collapse: separate; border-spacing: 0; font-size: 13px;
+  border: 1px solid var(--lu-border); border-radius: 12px; overflow: hidden; background: rgba(18, 18, 25, 0.72); backdrop-filter: blur(16px);
+}
+html.lumina-on .chat-msg th, html.lumina-on .chat-msg td { border: 0; border-bottom: 1px solid var(--lu-border); padding: 10px 14px; }
+html.lumina-on .chat-msg tr:last-child td { border-bottom: 0; }
+html.lumina-on .chat-msg th { background: rgba(255, 255, 255, 0.03); color: var(--lu-muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+html.lumina-on .chat-msg blockquote { margin: 14px 0; padding: 4px 14px; background: none; border-left: 2px solid var(--lu-border-strong); font-style: normal; }
+html.lumina-on .chat-msg.system {
+  align-self: center; text-align: center; font-size: 12px; color: var(--lu-muted); padding: 2px 10px;
+}
+html.lumina-on .usage-tag { display: block; margin-top: 12px; font: 11px var(--lu-mono); color: var(--lu-muted-2); }
+html.lumina-on .tool-tag {
+  display: inline-flex; align-items: center; height: 24px; padding: 0 9px; margin: 0 6px 6px 0; border-radius: 999px;
+  border: 1px solid var(--lu-border); background: rgba(255, 255, 255, 0.028); font: 11.5px var(--lu-mono); color: var(--lu-soft);
+}
+html.lumina-on .chat-msg.streaming::after {
+  content: ""; display: inline-block; width: 7px; height: 14px; vertical-align: -2px; margin-left: 3px; border-radius: 2px;
+  background: rgb(var(--glow-rgb)); animation: lu-blink .9s steps(2) infinite;
+}
+@keyframes lu-blink { 0%, 100% { opacity: 1; } 50% { opacity: .15; } }
+
+html.lumina-on .chat-tool-run {
+  width: 100%; max-width: var(--lu-chat-max); margin: -6px auto; padding: 0;
+  border: 1px solid var(--lu-border); border-radius: 12px; background: rgba(18, 18, 25, 0.72); backdrop-filter: blur(16px);
+}
+html.lumina-on .chat-tool-run-summary { padding: 9px 14px; font-size: 12.5px; color: var(--lu-soft); gap: 8px; }
+html.lumina-on .chat-tool-run-summary::before { color: var(--lu-muted); }
+html.lumina-on .tool-run-kicker { flex: 0 0 auto; white-space: nowrap; font: 600 10.5px var(--lu-font); letter-spacing: .08em; color: rgb(var(--glow-rgb)); }
+html.lumina-on .tool-run-count { flex: 0 0 auto; white-space: nowrap; color: #fff; font-weight: 500; }
+html.lumina-on .tool-run-names { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lu-muted); font-family: var(--lu-mono); font-size: 11.5px; }
+html.lumina-on .tool-run-hint { flex: 0 0 auto; white-space: nowrap; font-size: 11px; color: var(--lu-muted-2); }
+html.lumina-on .chat-tool-run-body { border-top: 1px solid var(--lu-border); padding: 4px 14px 10px; }
+html.lumina-on .chat-tool-event { font-size: 12px; grid-template-columns: minmax(0, 170px) minmax(0, 1fr); border-bottom-color: var(--lu-border); }
+html.lumina-on .chat-tool-event-title { color: var(--lu-soft); font-family: var(--lu-mono); }
+html.lumina-on .chat-tool-event-status { font-size: 10.5px; padding: 0 7px; }
+html.lumina-on .chat-tool-event-raw { font-size: 11.5px; background: rgba(10, 10, 14, .5); border-color: var(--lu-border); }
+
+html.lumina-on .chat-ask-user {
+  background: rgba(18, 18, 25, 0.82); border: 1px solid rgba(var(--glow-rgb), .4); border-radius: 14px;
+  padding: 16px; backdrop-filter: blur(16px); max-width: var(--lu-chat-max);
+}
+html.lumina-on .chat-ask-user .au-option { padding: 9px 12px; border-radius: 9px; font-size: 13.5px; }
+html.lumina-on .chat-ask-user .au-desc { font-size: 12px; }
+
+html.lumina-on #subagent-container, html.lumina-on #agent-activity { width: 100%; max-width: var(--lu-chat-max); margin: 0 auto; flex-shrink: 0; }
+
+/* ── Sub-agent worker tray (Lumina glass deck matching .chat-tool-run) ── */
+html.lumina-on #subagent-container {
+  display: none;
+  padding: 0 var(--lu-stage-pad);
+  margin: 0 auto 2px;
+  width: 100%;
+  max-width: none;
+  background: transparent;
+  border: 0;
+  max-height: none;
+  overflow: visible;
+  font-family: var(--lu-font);
+  font-size: 13px;
+  line-height: 1.5;
+  z-index: 3;
+}
+html.lumina-on #subagent-container.active { display: flex; justify-content: center; }
+html.lumina-on .sa-dock {
+  width: 100%;
+  max-width: var(--lu-chat-max);
+  border: 1px solid var(--lu-border);
+  border-radius: 14px;
+  background: rgba(18, 18, 25, 0.80);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  overflow: hidden;
+  transition: border-color .25s ease;
+}
+html.lumina-on .sa-dock[data-state="running"] {
+  border-color: rgba(var(--glow-rgb), 0.30);
+}
+html.lumina-on .sa-dock-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 11px 16px; cursor: pointer; user-select: none;
+  transition: background .15s ease;
+}
+html.lumina-on .sa-dock-head:hover { background: rgba(255, 255, 255, 0.03); }
+html.lumina-on .sa-dock-lead {
+  display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;
+}
+html.lumina-on .sa-dock-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+  background: rgb(var(--glow-rgb));
+  box-shadow: 0 0 10px rgba(var(--glow-rgb), .85);
+}
+html.lumina-on .sa-dock-dot.pulsing { animation: lu-pulse 1.4s ease-in-out infinite; }
+html.lumina-on .sa-dock[data-state="done"] .sa-dock-dot { background: #34d399; box-shadow: 0 0 8px rgba(52, 211, 153, .6); }
+html.lumina-on .sa-dock[data-state="error"] .sa-dock-dot { background: #f87171; box-shadow: 0 0 8px rgba(248, 113, 113, .6); }
+html.lumina-on .sa-dock-kicker {
+  font-family: var(--lu-font); font-size: 11px; font-weight: 600; line-height: 1;
+  letter-spacing: .09em; text-transform: uppercase;
+  color: rgb(var(--glow-rgb)); flex-shrink: 0;
+}
+html.lumina-on .sa-dock[data-state="done"] .sa-dock-kicker { color: #34d399; }
+html.lumina-on .sa-dock[data-state="error"] .sa-dock-kicker { color: #f87171; }
+html.lumina-on .sa-dock-count { color: #fff; font-weight: 500; font-size: 13px; white-space: nowrap; flex-shrink: 0; }
+html.lumina-on .sa-dock-summary {
+  color: var(--lu-muted); font-family: var(--lu-mono); font-size: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+html.lumina-on .sa-dock-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+html.lumina-on .sa-dock-chevron {
+  color: var(--lu-muted); font-size: 12px; line-height: 1;
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1);
+}
+html.lumina-on .sa-dock.collapsed .sa-dock-chevron { transform: rotate(-90deg); }
+html.lumina-on .sa-dock.collapsed .sa-dock-list { display: none; }
+
+html.lumina-on .sa-dock-list {
+  border-top: 1px solid var(--lu-border);
+  max-height: 360px; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .08) transparent;
+}
+html.lumina-on .sa-dock-list::-webkit-scrollbar { width: 5px; }
+html.lumina-on .sa-dock-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 5px; }
+
+html.lumina-on .sa-panel { border-bottom: 1px solid var(--lu-border); }
+html.lumina-on .sa-panel:last-child { border-bottom: 0; }
+html.lumina-on .sa-panel-header {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+  padding: 11px 16px; cursor: pointer; user-select: none;
+  transition: background .14s ease;
+}
+html.lumina-on .sa-panel-header:hover { background: rgba(255, 255, 255, 0.032); }
+html.lumina-on .sa-panel-lead {
+  display: flex; align-items: flex-start; gap: 11px; min-width: 0; flex: 1;
+}
+html.lumina-on .sa-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; margin-top: 6px;
+  background: rgb(var(--glow-rgb));
+}
+html.lumina-on .sa-dot.pulsing { animation: lu-pulse 1.4s ease-in-out infinite; }
+html.lumina-on .sa-panel[data-phase="tool"] .sa-dot { background: #60a5fa; box-shadow: 0 0 8px rgba(96, 165, 250, .75); }
+html.lumina-on .sa-panel[data-phase="thinking"] .sa-dot { background: rgb(var(--glow-rgb)); box-shadow: 0 0 8px rgba(var(--glow-rgb), .75); }
+html.lumina-on .sa-panel[data-phase="done"] .sa-dot { background: #34d399; box-shadow: none; }
+html.lumina-on .sa-panel[data-phase="error"] .sa-dot { background: #f87171; box-shadow: none; }
+
+html.lumina-on .sa-panel-copy {
+  display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1;
+}
+html.lumina-on .sa-panel-title {
+  color: var(--lu-text); font-weight: 500; font-size: 13px; line-height: 1.4;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+html.lumina-on .sa-panel-sub {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  color: var(--lu-muted); font-family: var(--lu-mono); font-size: 11.5px; line-height: 1.35;
+}
+html.lumina-on .sa-panel-id {
+  color: var(--lu-muted-2); font-weight: 500; flex-shrink: 0;
+  background: none; border: 0; padding: 0;
+}
+html.lumina-on .sa-panel-meta {
+  color: var(--lu-muted); min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html.lumina-on .sa-panel-meta:empty { display: none; }
+
+html.lumina-on .sa-panel-right {
+  display: flex; align-items: center; gap: 10px; flex-shrink: 0; padding-top: 1px;
+}
+html.lumina-on .sa-panel-status {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 9px;
+  border-radius: 999px; border: 1px solid var(--lu-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--lu-soft); font-family: var(--lu-mono); font-size: 11px; line-height: 1; white-space: nowrap;
+  max-width: 240px; overflow: hidden; text-overflow: ellipsis;
+}
+html.lumina-on .sa-panel[data-phase="thinking"] .sa-panel-status {
+  border-color: rgba(var(--glow-rgb), .32); color: rgba(243, 243, 247, .88);
+  background: rgba(var(--glow-rgb), .10);
+}
+html.lumina-on .sa-panel[data-phase="tool"] .sa-panel-status {
+  border-color: rgba(96, 165, 250, .34); color: #bfdbfe;
+  background: rgba(96, 165, 250, .10);
+}
+html.lumina-on .sa-panel[data-phase="done"] .sa-panel-status {
+  border-color: rgba(52, 211, 153, .34); color: #6ee7b7;
+  background: rgba(52, 211, 153, .09);
+}
+html.lumina-on .sa-panel[data-phase="error"] .sa-panel-status {
+  border-color: rgba(248, 113, 113, .38); color: #fca5a5;
+  background: rgba(248, 113, 113, .10);
+}
+html.lumina-on .sa-panel-status.warn {
+  border-color: rgba(251, 191, 36, .38); color: #fde68a;
+  background: rgba(251, 191, 36, .10);
+}
+html.lumina-on .sa-panel-time {
+  font-family: var(--lu-mono); font-size: 11.5px; color: var(--lu-muted);
+  min-width: 34px; text-align: right; font-variant-numeric: tabular-nums;
+}
+html.lumina-on .sa-panel-chev {
+  color: var(--lu-muted-2); font-size: 12px; line-height: 1;
+  transition: transform .18s cubic-bezier(.22, 1, .36, 1);
+}
+html.lumina-on .sa-panel.is-collapsed .sa-panel-chev { transform: rotate(-90deg); }
+
+html.lumina-on .sa-panel-body {
+  padding: 10px 16px 12px 34px;
+  max-height: 220px; overflow-y: auto;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(10, 10, 14, 0.42);
+  display: block;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .08) transparent;
+}
+html.lumina-on .sa-panel-body.collapsed { display: none; }
+html.lumina-on .sa-line {
+  display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: start; column-gap: 12px;
+  padding: 4px 0;
+  font-family: var(--lu-font); font-size: 12.5px; line-height: 1.5; color: var(--lu-muted);
+  white-space: normal; overflow: visible; text-overflow: clip;
+}
+html.lumina-on .sa-line + .sa-line {
+  border-top: 1px solid rgba(255, 255, 255, 0.032);
+}
+html.lumina-on .sa-line-tag {
+  font-family: var(--lu-mono); font-size: 10.5px; font-weight: 500; line-height: 1.45;
+  padding: 2px 7px; border-radius: 5px; justify-self: start;
+  background: rgba(255, 255, 255, 0.05); color: var(--lu-soft);
+  max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html.lumina-on .sa-line-msg {
+  min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: break-word;
+  padding-top: 1px;
+}
+html.lumina-on .sa-line.is-pending .sa-line-msg { color: var(--lu-muted); font-style: italic; }
+html.lumina-on .sa-line.tool .sa-line-msg,
+html.lumina-on .sa-line.iter .sa-line-msg { font-family: var(--lu-mono); font-size: 12px; line-height: 1.5; }
+html.lumina-on .sa-line.start .sa-line-tag { background: rgba(var(--glow-rgb), .14); color: #e9ddff; }
+html.lumina-on .sa-line.start { color: var(--lu-soft); }
+html.lumina-on .sa-line.thinking { color: var(--lu-muted); }
+html.lumina-on .sa-line.thinking .sa-line-tag { background: rgba(var(--glow-rgb), .12); color: #c4b5fd; }
+html.lumina-on .sa-line.tool { color: #cbd5e1; }
+html.lumina-on .sa-line.tool .sa-line-tag { background: rgba(96, 165, 250, .14); color: #93c5fd; }
+html.lumina-on .sa-line.iter { color: var(--lu-muted-2); }
+html.lumina-on .sa-line.iter .sa-line-tag { background: rgba(255, 255, 255, .04); color: var(--lu-muted); }
+html.lumina-on .sa-line.text { color: var(--lu-soft); }
+html.lumina-on .sa-line.warn { color: #fde68a; }
+html.lumina-on .sa-line.warn .sa-line-tag { background: rgba(251, 191, 36, .16); color: #fbbf24; }
+html.lumina-on .sa-line.error { color: #fca5a5; }
+html.lumina-on .sa-line.error .sa-line-tag { background: rgba(248, 113, 113, .16); color: #f87171; }
+html.lumina-on .sa-line.done { color: #6ee7b7; }
+html.lumina-on .sa-line.done .sa-line-tag { background: rgba(52, 211, 153, .14); color: #34d399; }
+
+html.lumina-on #agent-activity {
+  padding: 0 28px 8px; font: 12px var(--lu-font); color: var(--lu-muted); background: none; border: 0; box-sizing: content-box;
+  align-items: center; gap: 8px;
+}
+html.lumina-on #agent-activity .activity-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--glow-rgb)); box-shadow: 0 0 10px rgba(var(--glow-rgb), .95);
+  animation: lu-pulse 1.4s ease-in-out infinite; flex-shrink: 0;
+}
+
+/* The "working" line: mark, name, what Spore is doing right now. */
+html.lumina-on #lu-working { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--lu-muted); min-height: 24px; }
+html.lumina-on .lu-working-mark { width: 22px; height: 22px; display: grid; place-items: center; }
+html.lumina-on .lu-working-mark canvas,
+html.lumina-on .lu-working-mark svg { width: 20px; height: 20px; display: block; border-radius: 50%; }
+html.lumina-on .lu-working-name { font-weight: 500; color: var(--lu-text); }
+html.lumina-on .lu-working-text { color: var(--lu-soft); max-width: 60ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.lumina-on .lu-working-dots { display: inline-flex; gap: 4px; margin-left: 2px; }
+html.lumina-on .lu-working-dots i { width: 5px; height: 5px; border-radius: 50%; background: rgb(var(--glow-rgb)); animation: lu-dot 1.2s ease-in-out infinite; }
+html.lumina-on .lu-working-dots i:nth-child(2) { animation-delay: .15s; }
+html.lumina-on .lu-working-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes lu-dot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@keyframes lu-breathe { 0%, 100% { opacity: .55; transform: rotate(0deg) scale(.94); } 50% { opacity: 1; transform: rotate(30deg) scale(1.04); } }
+
+/* The "waiting for follow-up" chip shown when a thread has a scheduled wakeup. */
+html.lumina-on #lu-waiting {
+  display: flex; align-items: center; gap: 11px;
+  width: 100%; max-width: var(--lu-chat-max); box-sizing: border-box;
+  margin: 4px auto 0; padding: 9px 13px; border-radius: 12px;
+  border: 1px solid var(--lu-border); background: rgba(255, 255, 255, 0.024);
+  color: var(--lu-muted); font-size: 12.5px; line-height: 1.35;
+}
+html.lumina-on .lu-waiting-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.62);
+  box-shadow: 0 0 8px rgba(var(--glow-rgb), 0.28);
+  animation: lu-pulse 2.4s ease-in-out infinite;
+}
+html.lumina-on .lu-waiting-copy {
+  display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0;
+}
+html.lumina-on .lu-waiting-title {
+  color: var(--lu-soft); font-weight: 500; font-size: 12px; letter-spacing: .005em;
+}
+html.lumina-on .lu-waiting-meta {
+  color: var(--lu-muted); font-size: 11.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html.lumina-on .lu-waiting-cancel {
+  margin-left: auto; height: 24px; padding: 0 10px; border-radius: 999px; flex-shrink: 0;
+  border: 1px solid var(--lu-border); background: transparent; color: var(--lu-muted);
+  font-size: 11px; cursor: pointer; transition: color .14s ease, border-color .14s ease, background .14s ease;
+}
+html.lumina-on .lu-waiting-cancel:hover {
+  color: var(--lu-text); border-color: var(--lu-border-strong); background: rgba(255, 255, 255, 0.05);
+}
+
+/* ── Home ── */
+html.lumina-on #lu-home {
+  position: absolute; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center;
+  padding: 54px 28px 148px; pointer-events: none;
+}
+html.lumina-on body[data-view="home"] #lu-home { display: flex; }
+html.lumina-on body[data-view="home"] #chat-messages,
+html.lumina-on body[data-view="home"] #agent-activity,
+html.lumina-on body[data-view="home"] #subagent-container { visibility: hidden; }
+html.lumina-on .lu-home-center { width: 100%; max-width: var(--lu-home-max); display: flex; flex-direction: column; align-items: center; text-align: center; pointer-events: auto; }
+html.lumina-on .lu-hero {
+  position: relative; width: 78px; height: 78px; margin-bottom: 18px; display: grid; place-items: center; cursor: pointer;
+  transition: transform .45s cubic-bezier(.22, 1, .36, 1);
+}
+html.lumina-on .lu-hero::before {
+  content: ""; position: absolute; inset: -6px; border-radius: 50%; filter: blur(12px); pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.10) 0%, rgba(var(--glow-rgb), 0.06) 46%, transparent 72%);
+}
+html.lumina-on .lu-hero:hover { transform: scale(1.055); }
+html.lumina-on .lu-hero:active { transform: scale(.975); }
+html.lumina-on .lu-hero canvas, html.lumina-on .lu-hero svg { width: 78px; height: 78px; display: block; position: relative; z-index: 1; }
+html.lumina-on .lu-eyebrow { font-size: 14px; font-weight: 400; color: var(--lu-muted); margin-bottom: 8px; }
+html.lumina-on .lu-heading { margin: 0 0 36px; font-size: clamp(28px, 3.2vw, 38px); font-weight: 500; letter-spacing: -0.025em; line-height: 1.15; color: #fff; }
+html.lumina-on .lu-cards { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+html.lumina-on .lu-card {
+  min-height: 108px; padding: 16px 17px 14px; border-radius: 14px; border: 1px solid var(--lu-border);
+  background: rgba(255, 255, 255, 0.024); backdrop-filter: blur(16px);
+  display: flex; flex-direction: column; justify-content: space-between; text-align: left;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+html.lumina-on .lu-card:hover { background: rgba(255, 255, 255, 0.052); border-color: rgba(var(--glow-rgb), 0.36); transform: translateY(-2px); }
+html.lumina-on .lu-card p { margin: 0; font-size: 13px; line-height: 1.48; color: var(--lu-soft); }
+html.lumina-on .lu-card-meta { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--lu-muted); margin-top: 14px; }
+
+/* ── Composer ── */
+html.lumina-on #chat-input-area {
+  position: relative; flex: 0 0 auto; z-index: 4;
+  padding: 12px max(var(--lu-stage-pad), env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(var(--lu-stage-pad), env(safe-area-inset-left));
+  border: 0;
+  background: none;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+html.lumina-on #chat-attachments { width: 100%; max-width: var(--lu-chat-max); transition: max-width .26s cubic-bezier(.22, 1, .36, 1); }
+html.lumina-on body[data-view="home"] #chat-attachments,
+html.lumina-on body[data-view="home"] #chat-text-row { max-width: var(--lu-home-max); }
+html.lumina-on #chat-text-row {
+  position: relative; width: 100%; max-width: var(--lu-chat-max); border-radius: 16px; isolation: isolate;
+  background: var(--lu-composer); border: 1px solid rgba(var(--glow-rgb), 0.34); backdrop-filter: blur(22px);
+  padding: 13px 12px 10px 15px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: grid; grid-template-columns: auto 1fr auto auto auto auto; grid-template-areas:
+    "spark input input input input input"
+    "tools tools model attach mic send";
+  align-items: center; column-gap: 6px; row-gap: 10px;
+  transition: border-color .4s ease, max-width .26s cubic-bezier(.22, 1, .36, 1);
+}
+html.lumina-on #chat-text-row:focus-within { border-color: rgba(var(--glow-rgb), 0.62); }
+html.lumina-on #chat-text-row::before {
+  content: ""; position: absolute; inset: -1px; border-radius: 17px; z-index: -1; pointer-events: none;
+  background: linear-gradient(110deg, rgba(var(--glow-rgb-2), 0.44), rgba(var(--glow-rgb), 0.58), rgba(var(--glow-rgb-3), 0.38));
+  filter: blur(18px); opacity: .46; transition: opacity .9s cubic-bezier(.22, 1, .36, 1);
+}
+html.lumina-on #chat-text-row::after {
+  content: ""; position: absolute; inset: 0; border-radius: 16px; z-index: -1; background: var(--lu-composer); pointer-events: none;
+}
+html.lumina-on #chat-text-row:focus-within::before,
+html.lumina-on body[data-state="thinking"] #chat-text-row::before,
+html.lumina-on body[data-state="tool"] #chat-text-row::before,
+html.lumina-on body[data-state="generating"] #chat-text-row::before { opacity: .72; }
+html.lumina-on .lu-spark { grid-area: spark; align-self: start; margin-top: 2px; font-size: 13px; line-height: 21px; color: rgba(var(--glow-rgb), 0.9); padding-right: 4px; }
+html.lumina-on #chat-input {
+  grid-area: input; align-self: start; width: 100%; background: none; border: 0; outline: none; resize: none; box-shadow: none;
+  color: #fff; font: 14px/1.5 var(--lu-font) !important; min-height: 24px; max-height: 140px; padding: 0; margin: 0; border-radius: 0;
+}
+html.lumina-on #chat-input::placeholder { color: var(--lu-muted); }
+html.lumina-on .lu-ctools { grid-area: tools; display: flex; align-items: center; gap: 6px; min-width: 0; }
+html.lumina-on .lu-ctool,
+html.lumina-on #chat-text-row #btn-attach,
+html.lumina-on #chat-text-row #btn-mic {
+  height: 30px; min-width: 30px; padding: 0 9px; border-radius: 8px; border: 0; background: none; box-shadow: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: 12px var(--lu-font) !important; color: var(--lu-muted);
+  cursor: pointer; transition: background .15s ease, color .15s ease; white-space: nowrap; opacity: 1;
+}
+html.lumina-on .lu-ctool:hover,
+html.lumina-on #chat-text-row #btn-attach:hover,
+html.lumina-on #chat-text-row #btn-mic:hover { background: rgba(255, 255, 255, 0.06); color: var(--lu-text); }
+html.lumina-on .lu-ctool.lu-ultra { letter-spacing: .02em; }
+html.lumina-on .lu-ctool.lu-ultra[hidden] { display: none; }
+html.lumina-on .lu-ctool.lu-ultra.on { color: #fff; background: rgba(var(--glow-rgb), .16); box-shadow: inset 0 0 0 1px rgba(var(--glow-rgb), .42); }
+html.lumina-on .lu-ctool .lu-scope-dot { width: 6px; height: 6px; border-radius: 50%; background: #6ee7ff; }
+html.lumina-on .lu-ctool .lu-scope-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+
+/* Unified Voice button + submenu (replaces separate Speak, Call, and Mic buttons) */
+html.lumina-on #chat-text-row #btn-mic { display: none !important; }
+html.lumina-on #chat-text-row .lu-voice-btn {
+  grid-area: mic; position: relative;
+  height: 30px; width: 32px; min-width: 32px; padding: 0; border-radius: 8px; border: 0; background: none;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--lu-muted);
+  cursor: pointer; transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+html.lumina-on #chat-text-row .lu-voice-btn:hover,
+html.lumina-on #chat-text-row .lu-voice-btn[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.06); color: var(--lu-text);
+}
+html.lumina-on #chat-text-row .lu-voice-btn .lu-voice-dot {
+  position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%;
+  opacity: 0; transform: scale(0.5); transition: opacity .15s ease, transform .15s ease, background .15s ease;
+  pointer-events: none;
+}
+html.lumina-on #chat-text-row .lu-voice-btn.speak-on {
+  color: #fff; background: rgba(var(--glow-rgb), .16); box-shadow: inset 0 0 0 1px rgba(var(--glow-rgb), .42);
+}
+html.lumina-on #chat-text-row .lu-voice-btn.speak-on .lu-voice-dot {
+  opacity: 1; transform: scale(1); background: #6ee7ff;
+}
+html.lumina-on #chat-text-row .lu-voice-btn.speaking {
+  color: #6ee7ff; background: rgba(110, 231, 255, .18); box-shadow: inset 0 0 0 1px rgba(110, 231, 255, .52);
+}
+html.lumina-on #chat-text-row .lu-voice-btn.recording,
+html.lumina-on #chat-text-row .lu-voice-btn.in-call {
+  color: #fecaca; background: rgba(248, 113, 113, .18); box-shadow: inset 0 0 0 1px rgba(248, 113, 113, .55);
+}
+html.lumina-on #chat-text-row .lu-voice-btn.recording .lu-voice-dot,
+html.lumina-on #chat-text-row .lu-voice-btn.in-call .lu-voice-dot {
+  opacity: 1; transform: scale(1); background: #f87171; box-shadow: 0 0 6px rgba(248, 113, 113, .85);
+}
+html.lumina-on #chat-text-row .lu-voice-btn.in-call.muted {
+  color: #fde68a; background: rgba(251, 191, 36, .16); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .48);
+}
+html.lumina-on #chat-text-row .lu-voice-btn.in-call.muted .lu-voice-dot { background: #fbbf24; box-shadow: none; }
+
+html.lumina-on .lu-voice-menu,
+html.lumina-on .lu-attach-menu {
+  position: absolute; right: 48px; bottom: calc(100% + 10px); z-index: 22; width: 278px; padding: 6px;
+  border-radius: 12px; border: 1px solid var(--lu-border-strong); background: rgba(21, 21, 27, 0.97);
+  backdrop-filter: blur(22px); box-shadow: 0 18px 50px rgba(0, 0, 0, .55);
+}
+html.lumina-on .lu-attach-menu { right: 86px; left: auto; width: 256px; bottom: calc(100% + 10px) !important; }
+html.lumina-on .chat-file-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12px; color: var(--lu-text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+html.lumina-on .lu-voice-head {
+  padding: 6px 10px 5px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--lu-muted-2);
+}
+html.lumina-on .lu-voice-item {
+  width: 100%; padding: 8px 10px; border-radius: 9px;
+  display: flex; align-items: center; gap: 10px; text-align: left; color: var(--lu-soft);
+  transition: background .14s ease, color .14s ease;
+}
+html.lumina-on .lu-voice-item:hover,
+html.lumina-on .lu-voice-item:focus-visible { background: rgba(255, 255, 255, .07); color: #fff; outline: none; }
+html.lumina-on .lu-voice-item.active { background: rgba(var(--glow-rgb), .12); color: #fff; }
+html.lumina-on .lu-voice-item.recording,
+html.lumina-on .lu-voice-item.danger { color: #fecaca; background: rgba(248, 113, 113, .12); }
+html.lumina-on .lu-voice-item.danger:hover,
+html.lumina-on .lu-voice-item.recording:hover { background: rgba(248, 113, 113, .22); color: #fff; }
+html.lumina-on .lu-voice-item.warn { color: #fde68a; }
+html.lumina-on .lu-voice-item-ic {
+  width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, 0.06); color: inherit;
+}
+html.lumina-on .lu-voice-item-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+html.lumina-on .lu-voice-item-copy strong { font-size: 13px; font-weight: 500; line-height: 1.25; }
+html.lumina-on .lu-voice-item-copy small { font-size: 11.5px; color: var(--lu-muted); line-height: 1.3; }
+html.lumina-on .lu-voice-switch {
+  width: 30px; height: 18px; border-radius: 999px; flex-shrink: 0; position: relative;
+  background: rgba(255, 255, 255, 0.14); transition: background .16s ease;
+}
+html.lumina-on .lu-voice-switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: #d4d4d8; transition: transform .16s cubic-bezier(.22, 1, .36, 1), background .16s ease;
+}
+html.lumina-on .lu-voice-switch.on { background: rgba(var(--glow-rgb), 0.72); }
+html.lumina-on .lu-voice-switch.on::after { transform: translateX(12px); background: #fff; }
+html.lumina-on .lu-voice-pill {
+  font-size: 10px; font-weight: 600; letter-spacing: .06em; padding: 2px 6px; border-radius: 999px;
+}
+html.lumina-on .lu-voice-pill.live { background: rgba(248, 113, 113, .22); color: #fecaca; border: 1px solid rgba(248, 113, 113, .45); }
+html.lumina-on .lu-model {
+  grid-area: model; height: 28px; padding: 0 9px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--lu-muted); white-space: nowrap; max-width: 240px; overflow: hidden; transition: background .15s ease, color .15s ease;
+}
+html.lumina-on .lu-model:hover, html.lumina-on .lu-model[aria-expanded="true"] { background: rgba(255, 255, 255, 0.06); color: var(--lu-text); }
+html.lumina-on .lu-model span { overflow: hidden; text-overflow: ellipsis; }
+html.lumina-on .lu-model i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: linear-gradient(135deg, #6ee7ff, #a855f7, #ff7847); }
+html.lumina-on .lu-model.is-work i { background: linear-gradient(135deg, #f59e0b, #fbbf24); }
+html.lumina-on .lu-model.is-work { border: 1px solid rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.08); color: #fcd34d; }
+html.lumina-on .lu-model.is-work:hover { background: rgba(245, 158, 11, 0.14); color: #fde68a; }
+html.lumina-on .lu-model-menu {
+  position: absolute; right: 56px; bottom: calc(100% + 10px); z-index: 20; width: 300px; max-height: 320px; overflow-y: auto; padding: 6px;
+  border-radius: 12px; border: 1px solid var(--lu-border-strong); background: rgba(21, 21, 27, 0.97); backdrop-filter: blur(22px);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .55);
+}
+html.lumina-on .lu-model-head { padding: 7px 10px 5px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--lu-muted-2); }
+html.lumina-on .lu-model-item { width: 100%; min-height: 34px; padding: 6px 10px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--lu-soft); text-align: left; }
+html.lumina-on .lu-model-item:hover, html.lumina-on .lu-model-item:focus-visible { background: rgba(255, 255, 255, .07); color: #fff; outline: none; }
+html.lumina-on .lu-model-item.active { color: #fff; background: rgba(var(--glow-rgb), .14); }
+html.lumina-on .lu-model-item small { font: 11px var(--lu-mono); color: var(--lu-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+html.lumina-on .lu-model-note { padding: 8px 10px; font-size: 12.5px; color: var(--lu-muted); line-height: 1.45; }
+html.lumina-on .lu-model-sep { height: 1px; background: var(--lu-border); margin: 6px 4px; }
+/* Text-labelled legacy buttons become icon buttons: the label stays for screen readers. */
+html.lumina-on #chat-text-row #btn-attach { grid-area: attach; font-size: 0 !important; width: 32px; padding: 0; gap: 0; }
+html.lumina-on #chat-text-row #btn-mic { grid-area: mic; font-size: 0 !important; width: 32px; padding: 0; gap: 0; }
+html.lumina-on #chat-text-row #btn-attach::before,
+html.lumina-on #chat-text-row #btn-mic::before {
+  content: ""; width: 15px; height: 15px; background: currentColor; display: block;
+  -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat;
+}
+html.lumina-on #chat-text-row #btn-attach { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5'/%3E%3C/svg%3E"); }
+html.lumina-on #chat-text-row #btn-mic { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21'/%3E%3C/svg%3E"); }
+html.lumina-on #chat-text-row #btn-mic.recording { color: #f87171; background: rgba(248, 113, 113, .12); }
+html.lumina-on #chat-text-row #btn-mic.muted { color: #fbbf24; }
+
+/* Concept B · Meniscus Capsule Pill on #chat-send and #chat-stop */
+html.lumina-on #chat-send,
+html.lumina-on #chat-stop {
+  grid-area: send; height: 36px; min-width: 36px; width: auto;
+  padding: 0 12px 0 7px; border-radius: 999px; gap: 7px;
+  font: 500 12.5px/1 var(--lu-font) !important; letter-spacing: -0.01em;
+  display: inline-flex; align-items: center; justify-content: center; position: relative;
+  user-select: none; white-space: nowrap;
+  transition: transform .22s cubic-bezier(.22, 1, .36, 1), background .24s ease, border-color .24s ease, box-shadow .24s ease, color .18s ease, opacity .2s ease, padding .22s cubic-bezier(.22, 1, .36, 1), gap .22s cubic-bezier(.22, 1, .36, 1);
+}
+html.lumina-on #chat-send::before,
+html.lumina-on #chat-stop::before { content: none !important; display: none !important; }
+html.lumina-on .lu-cap-orb {
+  position: relative; width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%;
+  display: grid; place-items: center; pointer-events: none;
+}
+html.lumina-on .lu-cap-canvas,
+html.lumina-on .lu-cap-orb svg {
+  width: 22px; height: 22px; display: block; border-radius: 50%; pointer-events: none;
+  transition: opacity .22s ease, filter .22s ease;
+}
+html.lumina-on .lu-cap-label { pointer-events: none; line-height: 1; }
+html.lumina-on .lu-cap-ic {
+  display: inline-grid; place-items: center; width: 13px; height: 13px; pointer-events: none;
+  transition: transform .2s cubic-bezier(.22, 1, .36, 1);
+}
+
+/* Empty / Idle draft: compact 36px dormant orb pill until you type */
+html.lumina-on #chat-send {
+  padding: 0 6px; gap: 0;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--lu-muted);
+  box-shadow: none;
+  cursor: default;
+}
+html.lumina-on #chat-send .lu-cap-canvas,
+html.lumina-on #chat-send .lu-cap-orb svg { opacity: 0.42; filter: saturate(0.35); }
+html.lumina-on #chat-send .lu-cap-label,
+html.lumina-on #chat-send .lu-cap-ic { display: none; }
+
+/* Ready to send (non-empty text or attachment, and connected): expands into living obsidian capsule pill */
+html.lumina-on #chat-text-row.lu-has-draft #chat-send:not(:disabled) {
+  padding: 0 12px 0 7px; gap: 7px;
+  border-color: rgba(var(--glow-rgb), 0.55);
+  background: linear-gradient(135deg, rgba(10, 10, 16, 0.96), rgba(16, 14, 24, 0.94));
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(var(--glow-rgb), 0.24), 0 6px 22px rgba(var(--glow-rgb), 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+}
+html.lumina-on #chat-text-row.lu-has-draft #chat-send:not(:disabled) .lu-cap-label,
+html.lumina-on #chat-text-row.lu-has-draft #chat-send:not(:disabled) .lu-cap-ic { display: inline-grid; }
+html.lumina-on #chat-text-row.lu-has-draft #chat-send:not(:disabled) .lu-cap-canvas,
+html.lumina-on #chat-text-row.lu-has-draft #chat-send:not(:disabled) .lu-cap-orb svg {
+  opacity: 1; filter: saturate(1.24) brightness(1.18);
+}
+html.lumina-on #chat-text-row.lu-has-draft #chat-send:not(:disabled):hover {
+  transform: translateY(-1px);
+  border-color: rgba(var(--glow-rgb), 0.85);
+  box-shadow: 0 0 0 1px rgba(var(--glow-rgb), 0.45), 0 8px 28px rgba(var(--glow-rgb), 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.20);
+}
+html.lumina-on #chat-text-row.lu-has-draft #chat-send:not(:disabled):hover .lu-cap-ic { transform: translate(1px, -1px); }
+html.lumina-on #chat-text-row.lu-has-draft #chat-send:not(:disabled):active { transform: scale(0.96); }
+
+/* Disconnected */
+html.lumina-on #chat-send:disabled {
+  padding: 0 6px; gap: 0;
+  opacity: .38; cursor: not-allowed; box-shadow: none;
+  background: rgba(255, 255, 255, 0.03); color: var(--lu-muted-2);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+}
+html.lumina-on #chat-send:disabled .lu-cap-canvas,
+html.lumina-on #chat-send:disabled .lu-cap-orb svg { opacity: 0.28; filter: grayscale(1); }
+html.lumina-on #chat-send:disabled .lu-cap-label,
+html.lumina-on #chat-send:disabled .lu-cap-ic { display: none !important; }
+
+/* Stop / generating state: live orb + crimson obsidian Stop capsule pill */
+html.lumina-on #chat-stop {
+  border: 1px solid rgba(248, 113, 113, 0.54);
+  background: linear-gradient(135deg, rgba(24, 10, 14, 0.96), rgba(14, 10, 16, 0.94));
+  color: #fecaca;
+  box-shadow: 0 0 20px rgba(248, 113, 113, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  cursor: pointer;
+}
+html.lumina-on #chat-stop .lu-cap-canvas,
+html.lumina-on #chat-stop .lu-cap-orb svg { opacity: 1; filter: saturate(1.2) brightness(1.12); }
+html.lumina-on #chat-stop::after {
+  content: ""; position: absolute; inset: -3px; border-radius: 999px; pointer-events: none;
+  border: 1.5px solid rgba(248, 113, 113, 0.50);
+  animation: lu-stop-pulse 1.6s ease-in-out infinite;
+}
+@keyframes lu-stop-pulse {
+  0%, 100% { opacity: 0.68; transform: scale(1); }
+  50% { opacity: 0.18; transform: scale(1.04); }
+}
+html.lumina-on #chat-stop:hover {
+  border-color: rgba(248, 113, 113, 0.88); color: #fff;
+  transform: translateY(-1px);
+  box-shadow: 0 0 26px rgba(248, 113, 113, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+html.lumina-on #chat-stop:hover .lu-cap-ic { transform: scale(0.92); }
+html.lumina-on #chat-stop:active { transform: scale(0.96); }
+html.lumina-on #chat-stop.lu-stopping { opacity: .55; cursor: wait; transform: none; }
+
+/* While busy: show Stop pill when input is empty; if user types a follow-up, show compact circular Stop + expanded Send pill side-by-side */
+html.lumina-on #chat-text-row.lu-busy:not(.lu-has-draft) #chat-send { display: none !important; }
+html.lumina-on #chat-text-row:not(.lu-busy) #chat-stop { display: none !important; }
+html.lumina-on #chat-text-row.lu-busy.lu-has-draft {
+  grid-template-columns: auto 1fr auto auto auto auto auto;
+  grid-template-areas:
+    "spark input input input input input input"
+    "tools tools model attach mic stop send";
+}
+html.lumina-on #chat-text-row.lu-busy.lu-has-draft #chat-stop {
+  grid-area: stop; display: inline-flex !important;
+  width: 36px; padding: 0; gap: 0;
+}
+html.lumina-on #chat-text-row.lu-busy.lu-has-draft #chat-stop .lu-cap-orb,
+html.lumina-on #chat-text-row.lu-busy.lu-has-draft #chat-stop .lu-cap-label { display: none; }
+html.lumina-on #chat-text-row.lu-busy.lu-has-draft #chat-stop::after { display: none; }
+html.lumina-on #chat-text-row.lu-busy.lu-has-draft #chat-send { grid-area: send; display: inline-flex !important; }
+@media (prefers-reduced-motion: reduce) {
+  html.lumina-on #chat-stop::after { animation: none; opacity: 0.45; }
+}
+
+/* ═══ Part 4: older panes as full-stage views ══════════════════════════════ */
+html.lumina-on #canvas {
+  position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; flex: none; order: 0;
+  background: transparent; z-index: 1; display: flex !important;
+}
+html.lumina-on body:not([data-view="graphs"]) #canvas { visibility: hidden; pointer-events: none; }
+/* Graph toolbars sit in one row under the view header, on the header's column. */
+html.lumina-on #canvas #controls { top: 130px; left: max(32px, calc((100% - 1180px) / 2)); bottom: auto; }
+html.lumina-on #canvas #view-mode-bar {
+  top: 128px; right: max(32px, calc((100% - 1180px) / 2));
+  background: rgba(16, 16, 22, 0.82); border-color: var(--lu-border-strong); border-radius: 10px; backdrop-filter: blur(16px); box-shadow: none;
+}
+html.lumina-on #canvas #controls button, html.lumina-on #canvas #controls select, html.lumina-on #timeline-filter, html.lumina-on #search input {
+  background: rgba(16, 16, 22, 0.82); border-color: var(--lu-border); border-radius: 8px; backdrop-filter: blur(16px);
+}
+html.lumina-on #canvas #stats { left: max(32px, calc((100% - 1180px) / 2)); bottom: 18px; font-family: var(--lu-mono); }
+/* The self node is the Chromatic Meniscus Orb. */
+html.lumina-on .self-orb-rim { stroke: rgba(var(--glow-rgb), 0.72); }
+html.lumina-on #terminal-pane, html.lumina-on #code-viewer { visibility: visible; pointer-events: auto; }
+
+html.lumina-on .lu-view-head {
+  position: absolute; top: 54px; left: 0; right: 0; z-index: 44; padding: 6px var(--lu-stage-pad) 0; display: none; pointer-events: none;
+}
+html.lumina-on .lu-view-head-inner { width: 100%; margin: 0 auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+html.lumina-on .lu-view-head-inner > * { pointer-events: auto; }
+html.lumina-on .lu-view-head h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; color: #fff; }
+html.lumina-on .lu-view-head p { margin: 0; font-size: 13px; color: var(--lu-muted); }
+html.lumina-on .lu-view-head code { font: 0.88em var(--lu-mono); padding: 2px 6px; border-radius: 6px; background: rgba(255, 255, 255, .06); color: #e6e7f2; }
+html.lumina-on body[data-view="graphs"] #lu-head-graphs,
+html.lumina-on body[data-view="files"] #lu-head-files,
+html.lumina-on body[data-view="activity"] #lu-head-activity,
+html.lumina-on body[data-view="settings"] #lu-head-settings { display: block; }
+html.lumina-on .lu-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: rgba(16, 16, 22, 0.82); border: 1px solid var(--lu-border-strong); backdrop-filter: blur(16px); }
+html.lumina-on .lu-tab { height: 28px; padding: 0 13px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--lu-muted); transition: background .15s ease, color .15s ease; }
+html.lumina-on .lu-tab:hover { color: var(--lu-text); }
+html.lumina-on .lu-tab.active { background: rgba(255, 255, 255, 0.1); color: #fff; }
+
+html.lumina-on #lu-graphs-overview {
+  position: absolute; inset: 122px 0 0 0; z-index: 3; overflow-y: auto; padding: 8px var(--lu-stage-pad) 28px; display: none;
+}
+html.lumina-on body[data-view="graphs"][data-gmode="overview"] #lu-graphs-overview { display: block; }
+html.lumina-on .lu-graph-grid { width: 100%; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+html.lumina-on .lu-gcard {
+  min-height: 176px; padding: 18px 19px 16px; border-radius: 14px; border: 1px solid var(--lu-border); text-align: left;
+  background: rgba(22, 22, 29, 0.62); backdrop-filter: blur(16px); display: flex; flex-direction: column;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+html.lumina-on .lu-gcard:hover { background: rgba(30, 30, 39, 0.72); border-color: rgba(var(--glow-rgb), 0.36); transform: translateY(-2px); }
+html.lumina-on .lu-gcard-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+html.lumina-on .lu-gcard-kind { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--lu-muted); }
+html.lumina-on .lu-gcard-kind i { width: 7px; height: 7px; border-radius: 50%; background: var(--c, #a855f7); box-shadow: 0 0 8px var(--c, #a855f7); }
+html.lumina-on .lu-gcard-count { font: 11.5px var(--lu-mono); color: var(--lu-muted); white-space: nowrap; }
+html.lumina-on .lu-gcard h3 { margin: 0 0 8px; font-size: 15.5px; font-weight: 600; letter-spacing: -0.01em; color: #fff; }
+html.lumina-on .lu-gcard p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--lu-muted); flex: 1; }
+html.lumina-on .lu-gcard-foot { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--lu-border); display: flex; flex-wrap: wrap; gap: 6px; }
+html.lumina-on .lu-tag { height: 22px; padding: 0 9px; border-radius: 6px; background: rgba(255, 255, 255, 0.05); font-size: 11.5px; color: var(--lu-soft); display: inline-flex; align-items: center; }
+
+/* Panes that used to float as windows fill the stage while their view is open.
+   Explicitly neutralize layout.css's <=768px #right-panel display:none !important and
+   .floating-pane-head / #terminal-pane resets under html.lumina-on. */
+html.lumina-on #right-panel {
+  display: block !important;
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 30;
+  pointer-events: none !important;
+  background: none !important;
+  border: 0 !important;
+  width: auto !important;
+}
+html.lumina-on #right-panel > * { pointer-events: auto; }
+html.lumina-on #rp-tabs { display: none !important; }
+html.lumina-on body[data-view="files"] #files-pane,
+html.lumina-on body[data-view="activity"] #logs-pane,
+html.lumina-on body[data-view="settings"] #settings-pane {
+  position: absolute !important; left: var(--lu-stage-pad) !important; right: var(--lu-stage-pad) !important; top: 126px !important; bottom: 28px !important;
+  width: auto !important; height: auto !important; max-width: none; margin: 0 auto; transform: none;
+  resize: none !important; z-index: 31 !important; display: flex !important;
+  border: 1px solid var(--lu-border) !important; border-radius: 14px !important;
+  background: rgba(18, 18, 25, 0.78) !important; backdrop-filter: blur(18px); box-shadow: none !important; overflow: hidden;
+}
+html.lumina-on body[data-view="files"] #files-pane > .floating-pane-head,
+html.lumina-on body[data-view="activity"] #logs-pane > .floating-pane-head,
+html.lumina-on body[data-view="settings"] #settings-pane > .floating-pane-head { display: none !important; }
+html.lumina-on body:not([data-view="files"]) #files-pane,
+html.lumina-on body:not([data-view="activity"]) #logs-pane,
+html.lumina-on body:not([data-view="settings"]) #settings-pane { display: none !important; }
+
+/* The live browser preview window is not part of this shell: what the agent finds shows up in chat. */
+html.lumina-on #browser-preview { display: none !important; }
+/* The node window belongs to the full graph editor only; it never pops up over chat or other views. */
+html.lumina-on body:not([data-view="graphs"]) #node-pane,
+html.lumina-on body[data-view="graphs"]:not([data-gmode="legacy"]) #node-pane { display: none !important; }
+
+/* Floating windows that stay windows (node inspector outside Graphs, terminal, tasks, code). */
+html.lumina-on .rp-pane.window-open, html.lumina-on #terminal-pane, html.lumina-on #tm-window, html.lumina-on #code-viewer:not(.cv-docked), html.lumina-on #browser-preview {
+  border-color: var(--lu-border-strong); border-radius: 14px; background: rgba(21, 21, 27, 0.92); backdrop-filter: blur(20px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .5);
+}
+html.lumina-on #terminal-pane.window-open,
+html.lumina-on #terminal-pane.active {
+  position: absolute;
+  border: 1px solid var(--lu-border-strong);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .5);
+}
+html.lumina-on #terminal-pane > .floating-pane-head,
+html.lumina-on #tm-window > .floating-pane-head,
+html.lumina-on #code-viewer:not(.cv-docked) > .floating-pane-head,
+html.lumina-on #node-pane > .floating-pane-head { display: flex; }
+html.lumina-on .floating-pane-head { background: rgba(255, 255, 255, 0.02); border-bottom: 1px solid var(--lu-border); }
+html.lumina-on .floating-pane-title { font: 600 13px var(--lu-font) !important; letter-spacing: -0.01em; color: #fff; text-transform: none; }
+html.lumina-on body[data-view="graphs"] #node-pane.window-open {
+  position: absolute !important; left: auto !important; right: 24px !important; top: 156px !important; bottom: 24px !important;
+  width: 340px !important; height: auto !important; resize: none !important;
+}
+
+/* Settings, laid out as in the brief: header actions, category rail, stacked cards. */
+html.lumina-on body[data-view="settings"] #settings-pane {
+  border: 0 !important; background: none !important; backdrop-filter: none; border-radius: 0 !important; overflow: visible;
+}
+html.lumina-on #settings-pane .floating-pane-body { flex: 1; min-height: 0; display: flex; flex-direction: column; background: none; }
+html.lumina-on #settings-pane .settings-body {
+  flex: 1; min-height: 0; display: grid; grid-template-columns: 214px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 20px; padding: 0; background: none;
+  transition: opacity .12s ease;
+}
+html.lumina-on #settings-pane.lu-settings-loading .settings-panes { opacity: 0; pointer-events: none; }
+html.lumina-on #settings-pane .settings-tabs { display: none !important; }
+html.lumina-on #lu-settings-rail { display: flex; flex-direction: column; gap: 10px; padding-right: 4px; min-height: 0; overflow: hidden; }
+html.lumina-on .lu-sr-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+html.lumina-on .lu-sr-foot { flex-shrink: 0; padding-top: 10px; border-top: 1px solid var(--lu-border); }
+html.lumina-on .lu-sr-adv {
+  width: 100%; padding: 9px 11px; border-radius: 11px; border: 1px solid var(--lu-border);
+  background: rgba(255, 255, 255, 0.024); display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  text-align: left; color: var(--lu-soft); transition: background .14s ease, border-color .14s ease, color .14s ease;
+}
+html.lumina-on .lu-sr-adv:hover { background: rgba(255, 255, 255, 0.055); border-color: var(--lu-border-strong); color: #fff; }
+html.lumina-on .lu-sr-adv[aria-checked="true"] { background: rgba(var(--glow-rgb), 0.11); border-color: rgba(var(--glow-rgb), 0.42); color: #fff; }
+html.lumina-on .lu-sr-adv-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+html.lumina-on .lu-sr-adv-text strong { font-size: 12.5px; font-weight: 550; color: inherit; }
+html.lumina-on .lu-sr-adv-text small { font-size: 11px; color: var(--lu-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.lumina-on .lu-sr-switch {
+  width: 34px; height: 20px; flex: 0 0 34px; border-radius: 999px; position: relative;
+  background: rgba(255, 255, 255, 0.12); border: 1px solid var(--lu-border-strong); transition: background .18s ease, border-color .18s ease;
+}
+html.lumina-on .lu-sr-switch i {
+  position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .18s ease;
+}
+html.lumina-on .lu-sr-adv[aria-checked="true"] .lu-sr-switch { background: rgb(var(--glow-rgb)); border-color: rgba(var(--glow-rgb), .9); }
+html.lumina-on .lu-sr-adv[aria-checked="true"] .lu-sr-switch i { transform: translateX(14px); }
+html.lumina-on #settings-pane .settings-panes:not(.settings-search-active) .settings-section.lu-sec-hidden { display: none !important; }
+/* Keep simple-only summary cards hidden during search unless directly matched so canonical sections match without duplicates. */
+html.lumina-on #settings-pane .settings-panes.settings-search-active .settings-section.lu-simple-only:not(.settings-search-match) { display: none !important; }
+html.lumina-on .lu-sm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 14px; }
+html.lumina-on .lu-sm-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+html.lumina-on .lu-sm-row { display: flex; gap: 8px; align-items: center; }
+html.lumina-on .lu-sm-row select { flex: 1; min-width: 0; }
+@media (max-width: 820px) { html.lumina-on .lu-sm-grid { grid-template-columns: 1fr; } }
+html.lumina-on .lu-sr-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lu-muted-2); padding: 12px 10px 6px; }
+html.lumina-on .lu-sr-label:first-child { padding-top: 2px; }
+html.lumina-on .lu-sr-group { display: flex; flex-direction: column; gap: 2px; }
+html.lumina-on .lu-sr-ic,
+html.lumina-on .lu-sr-chev,
+html.lumina-on .lu-mob-acc-card,
+html.lumina-on .lu-mob-set-bar,
+html.lumina-on .lu-mob-sb-dock,
+html.lumina-on .lu-ic-mob { display: none; }
+html.lumina-on .lu-ic-desk { display: inline-flex; align-items: center; justify-content: center; }
+html.lumina-on #lu-settings-rail .lu-sr-btn {
+  height: 34px; flex: 0 0 auto; padding: 0 11px; border-radius: 9px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 13px; font-weight: 450; color: var(--lu-soft); text-align: left;
+  background-color: transparent;
+}
+html.lumina-on #lu-settings-rail .lu-sr-btn:hover { background-color: rgba(255, 255, 255, 0.045); color: #fff; }
+html.lumina-on #lu-settings-rail .lu-sr-btn[aria-current="page"],
+html.lumina-on #lu-settings-rail .lu-sr-btn.active { background-color: rgba(255, 255, 255, 0.095); color: #fff; font-weight: 500; }
+html.lumina-on .lu-sr-badge { font: 10.5px var(--lu-mono); color: var(--lu-muted); padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); }
+html.lumina-on #settings-pane .settings-panes { grid-column: 2; overflow-y: auto; padding: 0 6px 36px 0; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
+html.lumina-on #settings-pane .settings-tab-pane.active { display: flex !important; flex-direction: column; gap: 16px; padding: 0; margin: 0; }
+html.lumina-on #settings-pane .settings-section, html.lumina-on #settings-pane .settings-card {
+  border-radius: 14px; border: 1px solid var(--lu-border); background: rgba(17, 17, 24, 0.78); backdrop-filter: blur(18px);
+  padding: 20px 22px; margin: 0; max-width: none; width: auto; box-shadow: none;
+}
+html.lumina-on #settings-pane .settings-section h4, html.lumina-on #settings-pane .settings-card h4 {
+  margin: 0 0 6px; padding: 0; border: 0; font: 600 14px/1.35 var(--lu-font) !important; letter-spacing: -0.01em; text-transform: none; color: #fff;
+}
+html.lumina-on #settings-pane .settings-section h4:not(:first-child) { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--lu-border); }
+html.lumina-on #settings-pane .settings-section label, html.lumina-on #settings-pane .settings-card label {
+  font: 500 12.5px/1.4 var(--lu-font) !important; letter-spacing: 0; text-transform: none; color: var(--lu-soft);
+}
+html.lumina-on #settings-pane .settings-note, html.lumina-on #settings-pane .settings-hint, html.lumina-on #settings-pane p { font-size: 13px; line-height: 1.5; color: var(--lu-muted); }
+html.lumina-on #settings-pane input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), html.lumina-on #settings-pane select, html.lumina-on #settings-pane textarea {
+  min-height: 36px; padding: 7px 12px; border-radius: 9px; border: 1px solid var(--lu-border); background: rgba(10, 10, 14, 0.55); color: #fff; font-size: 13px !important;
+}
+html.lumina-on #settings-pane input:focus, html.lumina-on #settings-pane select:focus, html.lumina-on #settings-pane textarea:focus { border-color: rgba(var(--glow-rgb), .55); outline: none; }
+html.lumina-on #settings-pane .settings-panes button:not(.settings-tab):not(.primary) {
+  min-height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--lu-border-strong); background: rgba(255, 255, 255, 0.03);
+  font: 500 12px var(--lu-font) !important; letter-spacing: 0; text-transform: none; color: var(--lu-text); cursor: pointer;
+}
+html.lumina-on #settings-pane .settings-panes button:not(.settings-tab):not(.primary)::first-letter { text-transform: uppercase; }
+html.lumina-on #settings-pane .settings-panes button:not(.settings-tab):not(.primary):hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.24); }
+html.lumina-on #settings-pane input[type=checkbox] {
+  appearance: none; -webkit-appearance: none; width: 38px !important; height: 22px; flex: 0 0 38px; border-radius: 999px; margin: 0;
+  background: rgba(255, 255, 255, 0.12); border: 1px solid var(--lu-border-strong); position: relative; cursor: pointer; transition: background .2s ease, border-color .2s ease;
+}
+html.lumina-on #settings-pane input[type=checkbox]::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s ease;
+}
+html.lumina-on #settings-pane input[type=checkbox]:checked { background: rgb(var(--glow-rgb)); border-color: rgba(var(--glow-rgb), .9); }
+html.lumina-on #settings-pane input[type=checkbox]:checked::after { transform: translateX(16px); }
+html.lumina-on #settings-pane input[type=checkbox]:focus-visible { outline: 2px solid rgba(var(--glow-rgb), .7); outline-offset: 2px; }
+html.lumina-on #settings-pane .settings-section .settings-check-row {
+  padding: 14px 16px; border-radius: 12px; border: 1px solid var(--lu-border); background: rgba(255, 255, 255, 0.022); gap: 14px; flex-direction: row-reverse; justify-content: space-between;
+}
+html.lumina-on #settings-pane .settings-section .settings-check-row span { font-size: 13px; font-weight: 500; color: var(--lu-text); }
+
+html.lumina-on .lu-settings-actions { display: flex; align-items: center; gap: 10px; }
+html.lumina-on .lu-settings-actions .settings-searchbar {
+  height: 34px; width: 220px; padding: 0 11px; margin: 0; border-radius: 10px; border: 1px solid var(--lu-border); background: rgba(16, 16, 22, 0.78);
+  backdrop-filter: blur(16px); display: flex; align-items: center; gap: 8px; color: var(--lu-muted); transition: border-color .16s ease, width .2s ease;
+}
+html.lumina-on .lu-settings-actions .settings-searchbar:focus-within { border-color: rgba(var(--glow-rgb), 0.5); width: 252px; }
+html.lumina-on .lu-settings-actions .settings-searchbar::before {
+  content: ""; width: 14px; height: 14px; flex-shrink: 0; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+html.lumina-on .lu-settings-actions #settings-search { flex: 1; min-width: 0; height: auto; padding: 0; background: none; border: 0; outline: none; color: #fff; font: 12.5px var(--lu-font) !important; box-shadow: none; }
+html.lumina-on .lu-settings-actions #settings-search::placeholder { color: var(--lu-muted); }
+html.lumina-on .lu-settings-actions #settings-search-clear { background: none; border: 0; color: var(--lu-muted); cursor: pointer; padding: 0 2px; }
+html.lumina-on .lu-settings-actions #settings-search-count { font: 10.5px var(--lu-mono); color: var(--lu-muted); white-space: nowrap; }
+html.lumina-on .lu-settings-actions #settings-search-count:empty { display: none; }
+html.lumina-on .lu-settings-actions .settings-actions { display: flex; align-items: center; gap: 10px; padding: 0; margin: 0; border: 0; background: none; }
+html.lumina-on .lu-settings-actions #settings-status { font-size: 12px; color: var(--lu-muted); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+html.lumina-on .lu-settings-actions .settings-btns { display: flex; gap: 8px; }
+html.lumina-on .lu-settings-actions .settings-btns button:not(.primary) { display: none; }
+html.lumina-on .lu-settings-actions .settings-btns button.primary {
+  height: 34px; padding: 0 14px; border: 0; border-radius: 10px; cursor: pointer;
+  background: linear-gradient(135deg, rgba(var(--glow-rgb), 0.92), rgba(var(--glow-rgb-2), 0.85)); color: #0b0b10;
+  font: 600 12.5px var(--lu-font) !important; box-shadow: 0 0 16px rgba(var(--glow-rgb), 0.28); transition: transform .14s ease, filter .14s ease;
+}
+html.lumina-on .lu-settings-actions .settings-btns button.primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+/* ═══ Part 5: command palette + toasts ═════════════════════════════════════ */
+html.lumina-on #lu-cmd {
+  width: min(600px, 92vw); margin: 16vh auto auto; padding: 0; border: 1px solid var(--lu-border-strong); border-radius: 16px;
+  background: rgba(21, 21, 27, 0.94); backdrop-filter: blur(24px); color: var(--lu-text); font-family: var(--lu-font);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .6); overflow: hidden;
+}
+html.lumina-on #lu-cmd::backdrop { background: rgba(8, 8, 12, .55); backdrop-filter: blur(3px); }
+html.lumina-on .lu-cmd-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--lu-border); color: var(--lu-muted); }
+html.lumina-on .lu-cmd-head input { flex: 1; background: none; border: 0; outline: none; color: #fff; font: 14px var(--lu-font) !important; }
+html.lumina-on .lu-cmd-head kbd { font: 10.5px var(--lu-mono); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--lu-border-strong); color: var(--lu-muted); }
+html.lumina-on .lu-cmd-results { max-height: 46vh; overflow-y: auto; padding: 8px; }
+html.lumina-on .lu-cmd-group { padding: 8px 10px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; color: var(--lu-muted-2); text-transform: uppercase; }
+html.lumina-on .lu-cmd-item {
+  width: 100%; height: 36px; padding: 0 10px; border-radius: 9px; display: flex; align-items: center; gap: 10px;
+  font-size: 13.5px; color: var(--lu-soft); text-align: left;
+}
+html.lumina-on .lu-cmd-item.sel, html.lumina-on .lu-cmd-item:hover { background: rgba(255, 255, 255, .07); color: #fff; }
+html.lumina-on .lu-cmd-item span:first-of-type { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.lumina-on .lu-cmd-item small { font: 11px var(--lu-mono); color: var(--lu-muted-2); flex-shrink: 0; }
+html.lumina-on .lu-cmd-item.lu-cmd-hit {
+  height: auto; padding: 9px 10px; flex-direction: column; align-items: stretch; gap: 4px;
+}
+html.lumina-on .lu-cmd-hit-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+html.lumina-on .lu-cmd-hit-title {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 13.5px; font-weight: 500; color: var(--lu-text);
+}
+html.lumina-on .lu-cmd-hit-title > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.lumina-on .lu-cmd-bm { display: inline-flex; color: #f6c453; flex-shrink: 0; }
+html.lumina-on .lu-cmd-hit-snip {
+  font-size: 12px; line-height: 1.42; color: var(--lu-muted);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  word-break: break-word;
+}
+html.lumina-on .lu-cmd-hit-snip em { font-style: normal; font-weight: 500; color: var(--lu-soft); }
+html.lumina-on .lu-cmd-item mark {
+  background: rgba(var(--glow-rgb), 0.24); color: #fff; border-radius: 3px; padding: 0 2px;
+}
+html.lumina-on .lu-cmd-status { padding: 8px 10px 4px; font-size: 12px; color: var(--lu-muted); }
+html.lumina-on .lu-cmd-empty { padding: 18px; text-align: center; font-size: 13px; color: var(--lu-muted); }
+
+@keyframes lu-search-hit-pulse {
+  0%   { box-shadow: 0 0 0 2px rgba(var(--glow-rgb), 0.85), 0 0 22px rgba(var(--glow-rgb), 0.35); background: rgba(var(--glow-rgb), 0.14); }
+  70%  { box-shadow: 0 0 0 1px rgba(var(--glow-rgb), 0.45), 0 0 14px rgba(var(--glow-rgb), 0.18); background: rgba(var(--glow-rgb), 0.08); }
+  100% { box-shadow: none; }
+}
+html.lumina-on .chat-msg.lu-search-hit {
+  border-radius: 12px;
+  animation: lu-search-hit-pulse 2.4s ease-out;
+}
+
+html.lumina-on .toast { font-family: var(--lu-font); border-radius: 12px; border: 1px solid var(--lu-border-strong); background: rgba(21, 21, 27, .94); backdrop-filter: blur(18px); color: var(--lu-text); }
+
+@media (prefers-reduced-motion: reduce) {
+  html.lumina-on * { animation-duration: .001s !important; transition-duration: .001s !important; }
+}
+
+
+/* ═══ Part 6: Graph Explorer, Workspace, Activity (the brief's own views) ═══ */
+html.lumina-on #lu-explorer, html.lumina-on #lu-files, html.lumina-on #lu-activity {
+  position: absolute; inset: 122px 0 0 0; z-index: 3; padding: 4px var(--lu-stage-pad) 28px; display: none;
+}
+html.lumina-on body[data-view="graphs"][data-gmode="inspect"] #lu-explorer { display: block; }
+html.lumina-on body[data-view="files"][data-fmode="browse"] #lu-files { display: block; }
+html.lumina-on body[data-view="activity"][data-amode="feed"] #lu-activity { display: block; overflow-y: auto; }
+html.lumina-on body[data-view="graphs"]:not([data-gmode="legacy"]) #canvas { visibility: hidden; pointer-events: none; }
+html.lumina-on body:not([data-fmode="manage"]) #files-pane { display: none !important; }
+html.lumina-on body[data-amode="feed"] #logs-pane { display: none !important; }
+html.lumina-on #lu-head-files .lu-view-head-inner, html.lumina-on #lu-head-activity .lu-view-head-inner { max-width: none; }
+html.lumina-on body[data-view="files"] #files-pane, html.lumina-on body[data-view="activity"] #logs-pane { max-width: none; }
+
+html.lumina-on .lu-ge-inner { width: 100%; margin: 0 auto; height: 100%; display: flex; flex-direction: column; gap: 12px; }
+html.lumina-on .lu-ge-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+html.lumina-on .lu-ge-switcher { display: flex; flex-wrap: wrap; gap: 6px; max-height: 68px; overflow-y: auto; }
+html.lumina-on .lu-ge-tools { display: flex; gap: 6px; flex-shrink: 0; }
+html.lumina-on .lu-ge-switcher { flex: 1; min-width: 0; }
+html.lumina-on .lu-ge-search {
+  position: relative; flex-shrink: 0; width: 260px; height: 30px; padding: 0 8px 0 10px; border-radius: 8px; border: 1px solid var(--lu-border);
+  background: rgba(16, 16, 22, 0.78); display: flex; align-items: center; gap: 8px; color: var(--lu-muted); transition: border-color .16s ease;
+}
+html.lumina-on .lu-ge-search:focus-within { border-color: rgba(var(--glow-rgb), 0.5); }
+html.lumina-on .lu-ge-search::before {
+  content: ""; width: 13px; height: 13px; flex-shrink: 0; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+html.lumina-on #lu-ge-q { flex: 1; min-width: 0; height: 100%; padding: 0; margin: 0; background: none; border: 0; outline: none; box-shadow: none; color: #fff; font: 12.5px var(--lu-font); }
+html.lumina-on #lu-ge-q::placeholder { color: var(--lu-muted); }
+html.lumina-on .lu-ge-key { font: 10.5px var(--lu-mono); color: var(--lu-muted); border: 1px solid var(--lu-border-strong); border-radius: 4px; padding: 0 5px; line-height: 16px; }
+html.lumina-on .lu-ge-clear { width: 18px; height: 18px; border-radius: 5px; font-size: 15px; line-height: 1; color: var(--lu-muted); display: grid; place-items: center; }
+html.lumina-on .lu-ge-clear:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+html.lumina-on .lu-ge-key[hidden], html.lumina-on .lu-ge-clear[hidden], html.lumina-on .lu-ge-results[hidden], html.lumina-on .lu-ge-btn[hidden] { display: none; }
+html.lumina-on .lu-ge-results {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; width: 400px; max-width: calc(100vw - 48px); max-height: min(440px, 60vh); overflow-y: auto;
+  padding: 5px; border-radius: 12px; border: 1px solid var(--lu-border-strong); background: rgba(22, 22, 29, 0.97); backdrop-filter: blur(18px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; gap: 1px;
+}
+html.lumina-on .lu-gs-head { padding: 8px 9px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--lu-muted-2); }
+html.lumina-on .lu-gs-note { padding: 14px 10px; font-size: 12.5px; color: var(--lu-muted); }
+html.lumina-on .lu-gs-item { display: flex; align-items: flex-start; gap: 9px; width: 100%; padding: 7px 9px; border-radius: 8px; text-align: left; color: var(--lu-soft); }
+html.lumina-on .lu-gs-item:hover { background: rgba(255, 255, 255, 0.045); }
+html.lumina-on .lu-gs-item.active { background: rgba(var(--glow-rgb), 0.14); color: #fff; }
+html.lumina-on .lu-gs-item > i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; margin-top: 6px; }
+html.lumina-on .lu-gs-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+html.lumina-on .lu-gs-label { font-size: 13px; font-weight: 500; color: var(--lu-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.lumina-on .lu-gs-snip { font-size: 11.5px; line-height: 1.45; color: var(--lu-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+html.lumina-on .lu-gs-meta { flex-shrink: 0; margin-top: 2px; font: 10.5px var(--lu-mono); color: var(--lu-muted); white-space: nowrap; }
+html.lumina-on .lu-ge-results mark { background: none; color: #fff; font-weight: 600; box-shadow: inset 0 -1px 0 rgba(var(--glow-rgb), 0.9); }
+html.lumina-on .lu-ge-pill {
+  height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--lu-border); background: rgba(255, 255, 255, 0.025);
+  display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--lu-muted); transition: all .14s ease; white-space: nowrap;
+}
+html.lumina-on .lu-ge-pill:hover { color: var(--lu-text); border-color: var(--lu-border-strong); }
+html.lumina-on .lu-ge-pill.active { background: rgba(255, 255, 255, 0.09); border-color: rgba(var(--glow-rgb), 0.45); color: #fff; }
+html.lumina-on .lu-ge-pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--c, #a855f7); }
+html.lumina-on .lu-ge-btn { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--lu-border); font-size: 12px; color: var(--lu-soft); white-space: nowrap; }
+html.lumina-on .lu-ge-btn:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+html.lumina-on .lu-ge-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(310px, 22vw, 440px); gap: 14px; }
+html.lumina-on .lu-ge-canvas-wrap { position: relative; border-radius: 14px; border: 1px solid var(--lu-border); background: rgba(12, 12, 17, 0.72); overflow: hidden; }
+html.lumina-on #lu-ge-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; outline: none; touch-action: none; }
+html.lumina-on #lu-ge-canvas:active { cursor: grabbing; }
+html.lumina-on #lu-ge-canvas:focus-visible { box-shadow: inset 0 0 0 2px rgba(var(--glow-rgb), .6); }
+html.lumina-on .lu-ge-note { position: absolute; left: 16px; bottom: 14px; font: 11.5px var(--lu-mono); color: var(--lu-muted); pointer-events: none; }
+html.lumina-on .lu-ge-inspector {
+  border-radius: 14px; border: 1px solid var(--lu-border); background: rgba(17, 17, 24, 0.78); backdrop-filter: blur(18px);
+  padding: 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; min-height: 0;
+}
+html.lumina-on .lu-gi-tag { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 500; color: var(--lu-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+html.lumina-on .lu-gi-tag i { width: 7px; height: 7px; border-radius: 50%; }
+html.lumina-on .lu-ge-inspector h3 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; color: #fff; overflow-wrap: anywhere; }
+html.lumina-on .lu-gi-desc { margin: 0; font-size: 13px; line-height: 1.55; color: var(--lu-soft); }
+html.lumina-on .lu-gi-title { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--lu-muted-2); margin-bottom: 8px; }
+html.lumina-on .lu-gi-list { display: flex; flex-direction: column; gap: 8px; }
+html.lumina-on .lu-gi-fact {
+  padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.028); border: 1px solid var(--lu-border);
+  font-size: 12.5px; line-height: 1.5; color: var(--lu-soft); text-align: left; overflow-wrap: anywhere;
+}
+html.lumina-on .lu-gi-fact strong { color: #fff; font-weight: 600; }
+html.lumina-on .lu-gi-link:hover { border-color: rgba(var(--glow-rgb), .4); background: rgba(var(--glow-rgb), .08); }
+html.lumina-on .lu-gi-btn {
+  margin-top: auto; min-height: 36px; padding: 0 12px; border-radius: 10px; background: rgba(var(--glow-rgb), 0.16); border: 1px solid rgba(var(--glow-rgb), 0.36);
+  font-size: 12.5px; font-weight: 500; color: #fff; transition: background .15s ease; flex-shrink: 0;
+}
+html.lumina-on .lu-gi-btn:hover { background: rgba(var(--glow-rgb), 0.28); }
+
+html.lumina-on .lu-files-split { width: 100%; margin: 0 auto; height: 100%; display: grid; grid-template-columns: clamp(260px, 20vw, 400px) minmax(0, 1fr); gap: 14px; }
+html.lumina-on .lu-files-list { border-radius: 14px; border: 1px solid var(--lu-border); background: rgba(255, 255, 255, 0.02); padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; min-height: 0; }
+html.lumina-on .lu-file-row { padding: 10px 12px; border-radius: 9px; text-align: left; display: flex; flex-direction: column; gap: 2px; transition: background .14s ease; flex-shrink: 0; }
+html.lumina-on .lu-file-row:hover { background: rgba(255, 255, 255, 0.045); }
+html.lumina-on .lu-file-row.active { background: rgba(255, 255, 255, 0.08); }
+html.lumina-on .lu-file-row strong { font-size: 13px; font-weight: 500; color: #fff; overflow-wrap: anywhere; }
+html.lumina-on .lu-file-row span { font: 11px var(--lu-mono) !important; color: var(--lu-muted); overflow-wrap: anywhere; }
+html.lumina-on .lu-files-note { padding: 12px; font-size: 12.5px; color: var(--lu-muted); }
+html.lumina-on .lu-files-preview { border-radius: 14px; border: 1px solid var(--lu-border); background: rgba(12, 12, 17, 0.76); display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+html.lumina-on .lu-fp-head { height: 46px; flex-shrink: 0; padding: 0 16px; border-bottom: 1px solid var(--lu-border); display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--lu-soft); }
+html.lumina-on .lu-fp-head > span { font: 12px var(--lu-mono) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.lumina-on .lu-fp-ask { height: 28px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--lu-border-strong); font-size: 12px; color: var(--lu-text); white-space: nowrap; flex-shrink: 0; }
+html.lumina-on .lu-fp-ask:hover { background: rgba(255, 255, 255, 0.07); }
+html.lumina-on .lu-fp-body { flex: 1; min-height: 0; overflow: auto; }
+html.lumina-on .lu-fp-code { margin: 0; padding: 18px; font: 12.5px/1.65 var(--lu-mono) !important; color: var(--lu-soft); white-space: pre; tab-size: 2; }
+html.lumina-on .lu-fp-empty { margin: 0; padding: 18px; font-size: 13px; color: var(--lu-muted); }
+html.lumina-on .lu-fp-empty a { color: #9cc4ff; }
+html.lumina-on .lu-fp-image { padding: 18px; display: grid; place-items: center; min-height: 100%; }
+html.lumina-on .lu-fp-image img { max-width: 100%; height: auto; border-radius: 8px; }
+
+html.lumina-on .lu-act-list { width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+html.lumina-on .lu-act-row { padding: 13px 16px; border-radius: 12px; border: 1px solid var(--lu-border); background: rgba(255, 255, 255, 0.022); display: flex; align-items: center; gap: 14px; font-size: 13px; backdrop-filter: blur(12px); }
+html.lumina-on .lu-act-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+html.lumina-on .lu-act-time { font: 11.5px var(--lu-mono) !important; color: var(--lu-muted); width: 64px; flex-shrink: 0; }
+html.lumina-on .lu-act-main { flex: 1; min-width: 0; color: var(--lu-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.lumina-on .lu-act-main strong { color: #fff; font-weight: 500; }
+html.lumina-on .lu-act-tag { font: 11px var(--lu-mono) !important; color: var(--lu-muted); flex-shrink: 0; }
+html.lumina-on .lu-act-day { padding: 10px 4px 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--lu-muted-2); }
+html.lumina-on .lu-act-day:first-child { padding-top: 0; }
+html.lumina-on .lu-act-empty { padding: 28px 4px; font-size: 13px; color: var(--lu-muted); }
+
+/* ── Menu & view transitions ── */
+@keyframes lu-view-in {
+  from { opacity: 0; transform: translate3d(0, var(--lu-dir, 14px), 0) scale(0.992); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes lu-view-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, calc(var(--lu-dir, 14px) * -0.65), 0) scale(0.992); }
+}
+@keyframes lu-head-in {
+  from { opacity: 0; transform: translate3d(0, calc(var(--lu-dir, 14px) * 0.55), 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes lu-head-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(0, calc(var(--lu-dir, 14px) * -0.4), 0); }
+}
+@keyframes lu-sub-in {
+  from { opacity: 0; transform: translate3d(0, 9px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+html.lumina-on .lu-entering {
+  animation: lu-view-in 320ms cubic-bezier(.22, 1, .36, 1) both;
+  will-change: opacity, transform;
+}
+html.lumina-on .lu-head-entering {
+  animation: lu-head-in 280ms cubic-bezier(.22, 1, .36, 1) both;
+  will-change: opacity, transform;
+}
+html.lumina-on .lu-sub-entering {
+  animation: lu-sub-in 240ms cubic-bezier(.22, 1, .36, 1) both;
+  will-change: opacity, transform;
+}
+html.lumina-on .lu-leaving,
+html.lumina-on #chat-panel.lu-leaving,
+html.lumina-on #files-pane.lu-leaving,
+html.lumina-on #logs-pane.lu-leaving,
+html.lumina-on #settings-pane.lu-leaving,
+html.lumina-on #lu-home.lu-leaving,
+html.lumina-on #lu-graphs-overview.lu-leaving,
+html.lumina-on #lu-explorer.lu-leaving,
+html.lumina-on #lu-files.lu-leaving,
+html.lumina-on #lu-activity.lu-leaving,
+html.lumina-on #art-view.lu-leaving {
+  display: block !important;
+  pointer-events: none !important;
+  z-index: 1 !important;
+  animation: lu-view-out 210ms cubic-bezier(.4, 0, .2, 1) forwards !important;
+  will-change: opacity, transform;
+}
+html.lumina-on #chat-panel.lu-leaving,
+html.lumina-on #lu-home.lu-leaving,
+html.lumina-on #art-view.lu-leaving,
+html.lumina-on #files-pane.lu-leaving,
+html.lumina-on #logs-pane.lu-leaving,
+html.lumina-on #settings-pane.lu-leaving {
+  display: flex !important;
+}
+html.lumina-on #files-pane.lu-leaving,
+html.lumina-on #logs-pane.lu-leaving,
+html.lumina-on #settings-pane.lu-leaving {
+  position: absolute !important; left: var(--lu-stage-pad) !important; right: var(--lu-stage-pad) !important;
+  top: 126px !important; bottom: 28px !important; width: auto !important; height: auto !important;
+  max-width: none !important; margin: 0 auto !important;
+}
+html.lumina-on #settings-pane.lu-leaving {
+  border: 0 !important; background: none !important; backdrop-filter: none !important; box-shadow: none !important; overflow: visible !important;
+}
+html.lumina-on .lu-view-head.lu-leaving {
+  display: block !important;
+  pointer-events: none !important;
+  z-index: 43 !important;
+  animation: lu-head-out 180ms cubic-bezier(.4, 0, .2, 1) forwards !important;
+  will-change: opacity, transform;
+}
+
+/* Segmented tab active indicator inside Graphs / Workspace / Activity headers */
+html.lumina-on .lu-tabs { position: relative; }
+html.lumina-on .lu-tab-pill {
+  position: absolute; top: 4px; bottom: 4px; left: 0; border-radius: 7px;
+  background: rgba(255, 255, 255, 0.105); border: 1px solid rgba(255, 255, 255, 0.06);
+  pointer-events: none; opacity: 0; z-index: 0;
+  transition: transform .26s cubic-bezier(.22, 1, .36, 1), width .26s cubic-bezier(.22, 1, .36, 1), opacity .18s ease;
+  will-change: transform, width;
+}
+html.lumina-on .lu-tab-pill.ready { opacity: 1; }
+html.lumina-on .lu-tab { position: relative; z-index: 1; }
+html.lumina-on .lu-tabs.has-pill .lu-tab.active { background: transparent; color: #fff; }
+
+/* Settings category switch motion */
+html.lumina-on #settings-pane .settings-panes.lu-cat-entering .settings-tab-pane.active > .settings-section:not(.lu-sec-hidden) {
+  animation: lu-sub-in 240ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+/* Thread-to-thread switch transition inside #chat-panel (keeps composer anchored) */
+html.lumina-on #chat-messages.lu-thread-loading {
+  opacity: 0;
+  pointer-events: none;
+}
+html.lumina-on #chat-messages.lu-thread-entering {
+  animation: lu-view-in 300ms cubic-bezier(.22, 1, .36, 1) both;
+  will-change: opacity, transform;
+}
+html.lumina-on .lu-thread-ghost {
+  position: absolute; top: 0; left: 0; z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  animation: lu-view-out 190ms cubic-bezier(.4, 0, .2, 1) forwards;
+  will-change: opacity, transform;
+}
+html.lumina-on .lu-thread-ghost-inner {
+  width: 100%;
+  padding: 72px var(--lu-stage-pad) 26px; gap: 22px;
+  display: flex; flex-direction: column;
+}
+html.lumina-on .lu-thread-ghost-inner > * { width: 100%; max-width: var(--lu-chat-max); margin-left: auto; margin-right: auto; flex-shrink: 0; }
+
+/* Prism breathes gently per destination view */
+html.lumina-on body[data-view="graphs"] #lu-prism { opacity: 0.46; }
+html.lumina-on body[data-view="artifacts"] #lu-prism { opacity: 0.42; }
+html.lumina-on body[data-view="files"] #lu-prism { opacity: 0.34; }
+html.lumina-on body[data-view="activity"] #lu-prism { opacity: 0.36; }
+
+@media (max-width: 1100px) {
+  html.lumina-on .lu-ge-bar { flex-wrap: wrap; }
+  html.lumina-on .lu-ge-switcher { flex-basis: 100%; }
+  html.lumina-on .lu-ge-search { flex: 1; width: auto; }
+  html.lumina-on .lu-ge-results { left: 0; right: auto; }
+  html.lumina-on .lu-ge-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.4fr) minmax(0, 1fr); }
+  html.lumina-on .lu-files-split { grid-template-columns: 220px minmax(0, 1fr); }
+}
+
+/* A narrow desktop window or unfolded foldable: the rail overlays the stage instead of squeezing it. */
+@media (max-width: 900px) {
+  html.lumina-on #app { flex-direction: row !important; }
+  html.lumina-on #lu-sidebar {
+    position: fixed; top: 0; bottom: 0; left: 0;
+    width: 252px; flex: none;
+    transform: translate3d(0, 0, 0);
+    visibility: visible;
+    opacity: 1;
+    box-shadow: 24px 0 60px rgba(0, 0, 0, .55);
+    transition: transform .25s cubic-bezier(.22, 1, .36, 1), visibility .25s ease;
+  }
+  html.lumina-on body.lu-sidebar-collapsed #lu-sidebar {
+    width: 252px;
+    padding: 16px 12px 14px;
+    border-right-color: transparent;
+    transform: translate3d(-104%, 0, 0);
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+  }
+  html.lumina-on .lu-cards { grid-template-columns: 1fr !important; }
+  /* Keep the model switcher accessible on tablets/foldables (640-900px), compacting its width */
+  html.lumina-on .lu-model { max-width: 150px; padding: 0 7px; font-size: 11.5px; }
+  html.lumina-on .lu-ctool .lu-scope-name { max-width: 100px; }
+
+  /* Tablet / foldable view header & settings layout polish */
+  html.lumina-on .lu-view-head-inner { flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+  html.lumina-on .lu-view-head h2 { font-size: 20px; margin-bottom: 2px; }
+  html.lumina-on .lu-view-head p { font-size: 12.5px; }
+  html.lumina-on .lu-settings-actions { flex-wrap: wrap; gap: 8px; }
+  html.lumina-on .lu-settings-actions .settings-searchbar { width: 180px; }
+  html.lumina-on .lu-settings-actions .settings-searchbar:focus-within { width: 210px; }
+  html.lumina-on body[data-view="settings"] #settings-pane,
+  html.lumina-on #settings-pane.lu-leaving { top: 152px !important; }
+  html.lumina-on #settings-pane .settings-body { grid-template-columns: 172px minmax(0, 1fr); gap: 16px; }
+  html.lumina-on body[data-view="files"] #files-pane,
+  html.lumina-on body[data-view="activity"] #logs-pane { top: 142px !important; }
+  html.lumina-on #lu-graphs-overview,
+  html.lumina-on #lu-explorer,
+  html.lumina-on #lu-files,
+  html.lumina-on #lu-activity { top: 138px; }
+}
+
+/* ── Drawer scrim (used whenever the sidebar overlays the stage on narrow/mobile screens) ── */
+html.lumina-on #lu-scrim {
+  display: none;
+  position: fixed; inset: 0; z-index: 65;
+  background: rgba(6, 6, 10, 0.56);
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  opacity: 0; pointer-events: none;
+  transition: opacity .22s ease;
+}
+@media (max-width: 900px) {
+  html.lumina-on #lu-scrim { display: block; }
+  html.lumina-on body:not(.lu-sidebar-collapsed) #lu-scrim { opacity: 1; pointer-events: auto; }
+}
+
+/* ═══ Part 7: Mobile Lumina (<= 768px) ══════════════════════════════════════
+   Claude-grade calm mobile ergonomics + Spore's Lumina bottom prism optics:
+   - Single-row floating pill composer at rest; expands smoothly on focus/draft
+     to show model pill + attach + mic + send (no extra clutter).
+   - Minimalist centered Home (six-stem prism mark + greeting, no heavy cards).
+   - Clean circular top bar buttons (menu on left, search + compose on right).
+   - Slide-over drawer with clean nav + Recents + bottom avatar/search/compose dock.
+   - Native-style grouped Settings list with account card -> drill-in detail pane. */
+html.lumina-on .lu-mob-title,
+html.lumina-on .lu-mob-search,
+html.lumina-on .lu-mob-new { display: none; }
+
+@media (max-width: 639px), (max-width: 768px) and (max-aspect-ratio: 3/4) {
+  /* Cancel legacy layout.css mobile stacking + mobile.css 44px blanket button inflation */
+  html.lumina-on #app {
+    position: fixed !important; inset: 0 !important;
+    height: var(--lu-vvh, 100dvh) !important;
+    width: 100% !important;
+    flex-direction: row !important;
+    overflow: hidden !important;
+    background: var(--lu-main) !important;
+  }
+  html.lumina-on #lu-main {
+    width: 100%; height: 100%;
+    --lu-stage-pad: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --lu-chat-max: 100%;
+    --lu-home-max: 100%;
+    background:
+      radial-gradient(ellipse 100% 42% at 50% 100%, rgba(var(--glow-rgb), 0.08) 0%, transparent 72%),
+      var(--lu-main);
+  }
+  html.lumina-on.lumina-oled #lu-main { background: #000000; }
+  html.lumina-on button,
+  html.lumina-on textarea,
+  html.lumina-on input[type="text"],
+  html.lumina-on input[type="search"],
+  html.lumina-on input[type="password"],
+  html.lumina-on input[type="email"],
+  html.lumina-on input[type="url"],
+  html.lumina-on input[type="number"] { min-height: 0; }
+  /* Keep Settings form fields comfortably tappable on phones */
+  html.lumina-on #settings-pane input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),
+  html.lumina-on #settings-pane select,
+  html.lumina-on #settings-pane textarea { min-height: 40px; }
+  html.lumina-on .lu-ic-desk { display: none; }
+  html.lumina-on .lu-ic-mob { display: inline-flex; align-items: center; justify-content: center; }
+
+  /* ── Bottom prism opacity tuned for mobile readability ── */
+  html.lumina-on #lu-prism { opacity: 0.44; }
+  html.lumina-on body[data-view="home"] #lu-prism { opacity: 0.94; }
+  html.lumina-on body[data-view="chat"][data-state="thinking"] #lu-prism,
+  html.lumina-on body[data-view="chat"][data-state="tool"] #lu-prism,
+  html.lumina-on body[data-view="chat"][data-state="generating"] #lu-prism { opacity: 0.72; }
+  html.lumina-on body[data-view="settings"] #lu-prism,
+  html.lumina-on body[data-view="graphs"] #lu-prism,
+  html.lumina-on body[data-view="files"] #lu-prism,
+  html.lumina-on body[data-view="activity"] #lu-prism,
+  html.lumina-on body[data-view="artifacts"] #lu-prism { opacity: 0.24; }
+
+  /* ── Slide-over drawer (Claude mobile drawer layout + Spore optics) ── */
+  html.lumina-on #lu-sidebar {
+    position: fixed !important; top: 0; bottom: 0; left: 0;
+    width: min(86vw, 332px) !important; flex: none !important;
+    padding: max(18px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
+    gap: 10px;
+    background: rgba(15, 15, 20, 0.97);
+    backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px);
+    transform: translate3d(0, 0, 0);
+    opacity: 1 !important; overflow: hidden;
+    border-right: 1px solid var(--lu-border);
+    box-shadow: 24px 0 64px rgba(0, 0, 0, 0.70);
+    transition: transform .26s cubic-bezier(.22, 1, .36, 1), visibility .26s ease !important;
+    will-change: transform;
+  }
+  html.lumina-on.lumina-oled #lu-sidebar { background: #000000; border-right-color: rgba(255, 255, 255, 0.08); }
+  html.lumina-on body.lu-sidebar-collapsed #lu-sidebar {
+    width: min(86vw, 332px) !important;
+    padding: max(18px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
+    transform: translate3d(-104%, 0, 0);
+    pointer-events: none; visibility: hidden;
+    opacity: 1 !important;
+  }
+  html.lumina-on #lu-sidebar .lu-sb-header { padding: 4px 4px 6px; }
+  html.lumina-on #lu-sidebar .lu-brand-name { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+  html.lumina-on #lu-sidebar .lu-head-actions { display: none; }
+  html.lumina-on #lu-sidebar .lu-new-chat { display: none; } /* compose FAB lives in the bottom drawer dock */
+  html.lumina-on #lu-sidebar .lu-nav { gap: 2px; }
+  html.lumina-on #lu-sidebar .lu-nav-btn {
+    height: 46px; padding: 0 12px; gap: 14px; font-size: 16px; font-weight: 450; border-radius: 12px;
+  }
+  html.lumina-on #lu-sidebar .lu-nav-btn svg { width: 19px; height: 19px; }
+  html.lumina-on #lu-sidebar .lu-nav-btn[data-nav="chat"],
+  html.lumina-on #lu-sidebar .lu-nav-btn[data-nav="graphs"],
+  html.lumina-on #lu-sidebar .lu-nav-btn[data-nav="files"],
+  html.lumina-on #lu-sidebar .lu-nav-btn[data-nav="activity"] { display: none !important; } /* phone view stays focused on Chat, Artifacts, and Settings; unfolded foldables/tablets keep all views */
+  html.lumina-on #lu-sidebar .lu-divider { margin: 4px 0; }
+  html.lumina-on #lu-sidebar .lu-group-head {
+    font-size: 13px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--lu-muted); padding: 6px 10px 8px;
+  }
+  html.lumina-on #lu-sidebar .lu-item { height: 44px; border-radius: 12px; }
+  html.lumina-on #lu-sidebar .lu-item.active { background: rgba(255, 255, 255, 0.10); }
+  html.lumina-on #lu-sidebar .lu-item-main { font-size: 15.5px; padding: 0 12px; }
+  html.lumina-on #lu-sidebar .lu-item-actions { display: flex; opacity: 0.55; }
+  html.lumina-on #lu-sidebar .lu-item-act { width: 32px; height: 32px; }
+  html.lumina-on #lu-sidebar .lu-footer { padding-top: 10px; gap: 0; border-top: 0; }
+  html.lumina-on #lu-sidebar .lu-status-card,
+  html.lumina-on #lu-sidebar .lu-user-row { display: none; }
+  /* Bottom dock inside drawer: circular avatar (opens Settings) · Search pill · bright circular Compose button */
+  html.lumina-on #lu-sidebar .lu-mob-sb-dock {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+  }
+  html.lumina-on #lu-sidebar .lu-mob-sb-avatar {
+    width: 44px; height: 44px; border-radius: 50%; border: 0; flex-shrink: 0;
+    display: grid; place-items: center; cursor: pointer;
+    background: linear-gradient(135deg, rgba(var(--glow-rgb), 0.94), rgba(var(--glow-rgb-2), 0.84));
+    color: #0b0b12; font: 650 15px var(--lu-font);
+    box-shadow: 0 4px 16px rgba(var(--glow-rgb), 0.30);
+  }
+  html.lumina-on #lu-sidebar .lu-mob-sb-search {
+    flex: 1; min-width: 0; height: 44px; padding: 0 16px; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.08);
+    display: flex; align-items: center; gap: 10px; cursor: pointer;
+    color: var(--lu-soft); font: 450 15px var(--lu-font); text-align: left;
+  }
+  html.lumina-on #lu-sidebar .lu-mob-sb-compose {
+    width: 44px; height: 44px; border-radius: 50%; border: 0; flex-shrink: 0;
+    display: grid; place-items: center; cursor: pointer;
+    background: #f3f3f7; color: #0c0c12;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  }
+  html.lumina-on #lu-sidebar .lu-mob-sb-avatar:active,
+  html.lumina-on #lu-sidebar .lu-mob-sb-search:active,
+  html.lumina-on #lu-sidebar .lu-mob-sb-compose:active { transform: scale(0.95); }
+
+  /* ── Clean circular top bar (menu · clean title · search & compose circles) ── */
+  html.lumina-on #lu-top {
+    height: calc(58px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+    background: linear-gradient(180deg, rgba(17, 17, 23, 0.86) 0%, rgba(17, 17, 23, 0.36) 72%, transparent 100%);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    gap: 10px;
+  }
+  html.lumina-on.lumina-oled #lu-top {
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.90) 0%, rgba(0, 0, 0, 0.42) 72%, transparent 100%);
+  }
+  html.lumina-on body[data-view="home"] #lu-top { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  html.lumina-on .lu-top-left { gap: 12px; flex: 1; min-width: 0; }
+  html.lumina-on .lu-top-right { gap: 8px; flex-shrink: 0; }
+  html.lumina-on .lu-expand,
+  html.lumina-on .lu-top-bookmark,
+  html.lumina-on .lu-mob-search,
+  html.lumina-on .lu-mob-new {
+    display: inline-grid; place-items: center;
+    width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    color: var(--lu-text);
+  }
+  html.lumina-on .lu-top-bookmark.is-bookmarked {
+    color: #f6c453; background: rgba(246, 196, 83, 0.14); border-color: rgba(246, 196, 83, 0.38);
+  }
+  html.lumina-on.lumina-oled .lu-expand,
+  html.lumina-on.lumina-oled .lu-top-bookmark:not(.is-bookmarked),
+  html.lumina-on.lumina-oled .lu-mob-search,
+  html.lumina-on.lumina-oled .lu-mob-new { background: rgba(255, 255, 255, 0.09); border-color: rgba(255, 255, 255, 0.07); }
+  html.lumina-on .lu-mob-title {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 40px; max-width: 100%; min-width: 0; padding: 0 2px; border: 0; background: transparent;
+    font-size: 16px; font-weight: 550; letter-spacing: -0.015em; color: #fff; text-align: left;
+  }
+  html.lumina-on .lu-mob-title[hidden],
+  html.lumina-on .lu-mob-search[hidden],
+  html.lumina-on .lu-mob-new[hidden] { display: none; }
+  html.lumina-on .lu-mob-title-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html.lumina-on .lu-expand:active,
+  html.lumina-on .lu-mob-search:active,
+  html.lumina-on .lu-mob-new:active { background: rgba(255, 255, 255, 0.16); transform: scale(0.95); }
+
+  /* ── Chat stage & messages ── */
+  html.lumina-on #chat-messages {
+    padding: calc(68px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 18px max(16px, env(safe-area-inset-left));
+    gap: 18px;
+    -webkit-overflow-scrolling: touch;
+  }
+  html.lumina-on .lu-thread-ghost-inner {
+    padding: calc(68px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 18px max(16px, env(safe-area-inset-left));
+    gap: 18px;
+  }
+  html.lumina-on .chat-row .chat-msg.user,
+  html.lumina-on .chat-msg.user {
+    max-width: 84%; padding: 10px 15px; font-size: 15.5px; line-height: 1.5;
+    border-radius: 20px;
+  }
+  html.lumina-on .chat-row.assistant .chat-msg,
+  html.lumina-on .chat-msg.assistant {
+    max-width: calc(100% - 26px); font-size: 15.5px; line-height: 1.62;
+  }
+  html.lumina-on .chat-avatar.assistant { width: 20px; height: 20px; flex: 0 0 20px; }
+  html.lumina-on .chat-avatar.assistant svg { width: 16px; height: 16px; }
+  html.lumina-on .chat-msg pre { padding: 11px 12px; font-size: 12px; overflow-x: auto; }
+  html.lumina-on .chat-msg table { display: block; overflow-x: auto; font-size: 12.5px; }
+  html.lumina-on .chat-tool-run-summary { padding: 9px 12px; gap: 7px; }
+  html.lumina-on .tool-run-hint { display: none; }
+  html.lumina-on .chat-tool-event { grid-template-columns: 1fr; gap: 3px; }
+  html.lumina-on #subagent-container { padding: 0 14px; }
+  html.lumina-on .sa-dock-head { padding: 10px 12px; gap: 8px; }
+  html.lumina-on .sa-panel-header { padding: 10px 12px; gap: 10px; flex-wrap: wrap; }
+  html.lumina-on .sa-panel-body { padding: 8px 12px 10px 16px; }
+  html.lumina-on .sa-line { grid-template-columns: 70px minmax(0, 1fr); column-gap: 8px; }
+  html.lumina-on #agent-activity { padding: 0 16px 6px; }
+
+  /* ── Calm centered Home screen (emblem + greeting, no heavy card stack) ── */
+  html.lumina-on #lu-home {
+    padding: calc(64px + env(safe-area-inset-top)) 24px 120px;
+    justify-content: center;
+  }
+  html.lumina-on .lu-hero { width: 64px; height: 64px; margin-bottom: 16px; }
+  html.lumina-on .lu-hero canvas, html.lumina-on .lu-hero svg { width: 64px; height: 64px; }
+  html.lumina-on .lu-eyebrow { display: none; }
+  html.lumina-on .lu-heading {
+    font-size: 27px; font-weight: 500; letter-spacing: -0.025em; margin-bottom: 0;
+  }
+  html.lumina-on .lu-cards { display: none; }
+
+  /* ── Mobile composer: sleek single-row pill at rest -> smooth 2-row card on focus/draft ── */
+  html.lumina-on #chat-input-area {
+    padding: 8px max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)) !important;
+    gap: 6px;
+  }
+  html.lumina-on #chat-text-row {
+    border-radius: 28px;
+    padding: 6px 7px 6px 7px;
+    row-gap: 0; column-gap: 6px;
+    grid-template-columns: auto 1fr auto auto;
+    grid-template-areas: "attach input mic send";
+    transition: border-radius .2s cubic-bezier(.22, 1, .36, 1), padding .2s cubic-bezier(.22, 1, .36, 1), border-color .3s ease;
+  }
+  html.lumina-on #chat-text-row::before { border-radius: 29px; }
+  html.lumina-on #chat-text-row::after { border-radius: 28px; }
+  html.lumina-on #chat-text-row .lu-spark { display: none; }
+  /* At rest: hide tools + model chip so the bar stays a crisp single-row pill */
+  html.lumina-on #chat-text-row:not(.lu-mob-expanded) .lu-ctools,
+  html.lumina-on #chat-text-row:not(.lu-mob-expanded) .lu-model { display: none !important; }
+  html.lumina-on #chat-text-row:not(.lu-mob-expanded) #chat-input {
+    align-self: center;
+    height: 36px; min-height: 36px; max-height: 36px;
+    padding: 0 4px;
+    line-height: 36px !important;
+    white-space: nowrap; overflow: hidden;
+  }
+  /* Expanded (keyboard open / focused / typing / attachment): 2-row card with model pill like Claude */
+  html.lumina-on #chat-text-row.lu-mob-expanded {
+    border-radius: 22px;
+    padding: 13px 10px 9px 12px;
+    row-gap: 10px; column-gap: 6px;
+    grid-template-columns: auto auto 1fr auto auto;
+    grid-template-areas:
+      "input input input input input"
+      "attach model tools mic send";
+  }
+  html.lumina-on #chat-text-row.lu-mob-expanded::before { border-radius: 23px; }
+  html.lumina-on #chat-text-row.lu-mob-expanded::after { border-radius: 22px; }
+  html.lumina-on #chat-text-row.lu-mob-expanded.lu-busy.lu-has-draft {
+    grid-template-columns: auto auto 1fr auto auto auto;
+    grid-template-areas:
+      "input input input input input input"
+      "attach model tools mic stop send";
+  }
+  html.lumina-on #chat-text-row.lu-mob-expanded .lu-model {
+    display: inline-flex !important;
+    height: 36px; min-height: 36px; padding: 0 12px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #fff; font-size: 13px; max-width: 170px;
+  }
+  html.lumina-on #chat-text-row.lu-mob-expanded .lu-model[hidden] { display: none !important; }
+  html.lumina-on .lu-model-menu { left: 10px; right: 10px; width: auto; bottom: calc(100% + 10px); }
+  html.lumina-on #chat-input {
+    font-size: 16px !important; /* prevents iOS Safari auto-zoom on focus */
+    line-height: 1.45;
+    min-height: 24px; max-height: 120px; padding: 0 4px;
+  }
+  html.lumina-on .lu-ctools { gap: 4px; justify-content: flex-start; }
+  html.lumina-on .lu-ctool[data-nav="files"],
+  html.lumina-on #lu-scope { display: none; } /* reachable from drawer; keeps expanded pill uncluttered */
+  html.lumina-on .lu-ctool.lu-ultra {
+    height: 34px; min-height: 34px; padding: 0 11px; border-radius: 999px;
+    font-size: 12px !important; background: rgba(255, 255, 255, 0.06);
+  }
+  /* Circular + (attach), unified voice, and send/stop buttons matching the clean pill geometry */
+  html.lumina-on #chat-text-row #btn-attach,
+  html.lumina-on #chat-text-row .lu-voice-btn {
+    width: 38px; height: 38px; min-width: 38px; min-height: 38px; padding: 0; gap: 0;
+    border-radius: 50%; background: rgba(255, 255, 255, 0.07); color: var(--lu-soft);
+  }
+  html.lumina-on .lu-voice-menu,
+  html.lumina-on .lu-attach-menu { left: 10px; right: 10px; width: auto; bottom: calc(100% + 10px) !important; }
+  html.lumina-on #chat-text-row #btn-attach::before { width: 16px; height: 16px; margin: 0; }
+  html.lumina-on #chat-text-row #btn-attach {
+    --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+  }
+  html.lumina-on #chat-send,
+  html.lumina-on #chat-stop {
+    height: 38px; min-height: 38px; min-width: 38px; width: auto; border-radius: 999px;
+  }
+  html.lumina-on #chat-text-row.lu-busy.lu-has-draft #chat-stop { width: 38px; }
+
+  /* ── Secondary views (Graphs, Workspace, Activity, Settings, Artifacts) ── */
+  html.lumina-on .lu-view-head {
+    top: calc(58px + env(safe-area-inset-top));
+    padding: 4px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  }
+  html.lumina-on .lu-view-head-inner { flex-direction: column; align-items: stretch; gap: 10px; }
+  html.lumina-on .lu-view-head h2 { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; margin: 0 0 2px; }
+  html.lumina-on .lu-view-head p { font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  html.lumina-on .lu-tabs { align-self: flex-start; max-width: 100%; overflow-x: auto; }
+  html.lumina-on .lu-tab { height: 32px; padding: 0 12px; font-size: 12.5px; white-space: nowrap; }
+
+  html.lumina-on #lu-graphs-overview,
+  html.lumina-on #lu-explorer,
+  html.lumina-on #lu-files,
+  html.lumina-on #lu-activity {
+    inset: calc(158px + env(safe-area-inset-top)) 0 0 0;
+    padding: 6px 16px max(20px, env(safe-area-inset-bottom));
+  }
+  html.lumina-on .lu-graph-grid { grid-template-columns: 1fr; gap: 10px; }
+  html.lumina-on .lu-gcard { min-height: 0; padding: 15px; }
+
+  html.lumina-on .lu-ge-bar { gap: 8px; }
+  html.lumina-on .lu-ge-switcher { flex-wrap: nowrap; overflow-x: auto; max-height: none; padding-bottom: 2px; }
+  html.lumina-on .lu-ge-tools { flex-wrap: wrap; }
+  html.lumina-on .lu-ge-key { display: none; }
+  html.lumina-on .lu-ge-split { grid-template-columns: 1fr; grid-template-rows: minmax(220px, 1.15fr) minmax(0, 1fr); gap: 10px; }
+  html.lumina-on .lu-ge-inspector { padding: 14px; }
+
+  html.lumina-on .lu-files-split { grid-template-columns: 1fr; grid-template-rows: minmax(150px, 0.42fr) minmax(0, 1fr); gap: 10px; }
+  html.lumina-on .lu-act-row { flex-wrap: wrap; gap: 6px 10px; padding: 11px 12px; }
+  html.lumina-on .lu-act-time { width: auto; }
+  html.lumina-on .lu-act-main { flex-basis: 100%; white-space: normal; }
+
+  html.lumina-on body[data-view="files"] #files-pane,
+  html.lumina-on body[data-view="activity"] #logs-pane {
+    left: 16px !important; right: 16px !important;
+    top: calc(162px + env(safe-area-inset-top)) !important;
+    bottom: max(12px, env(safe-area-inset-bottom)) !important;
+  }
+
+  /* ── Settings on phone: native grouped menu list -> drill-in detail pane (Claude pattern) ──
+     Keep #lu-head-settings visible in both list & detail views so Settings search is always usable on phones. */
+  html.lumina-on body[data-view="settings"] #lu-head-settings p { display: none; }
+  html.lumina-on body[data-view="settings"] #lu-head-settings h2 { display: none; }
+  html.lumina-on body[data-view="settings"] #lu-head-settings { top: calc(58px + env(safe-area-inset-top)); }
+  html.lumina-on body[data-view="settings"] #lu-head-settings:not(.lu-mob-detail) .settings-actions { display: none; }
+  html.lumina-on .lu-settings-actions { width: 100%; gap: 8px; }
+  html.lumina-on .lu-settings-actions .settings-searchbar { flex: 1; width: auto !important; min-width: 0; }
+  html.lumina-on .lu-settings-actions #settings-status { display: none; }
+  html.lumina-on body[data-view="settings"] #settings-pane {
+    left: max(16px, env(safe-area-inset-left)) !important;
+    right: max(16px, env(safe-area-inset-right)) !important;
+    top: calc(108px + env(safe-area-inset-top)) !important;
+    bottom: max(12px, env(safe-area-inset-bottom)) !important;
+  }
+  html.lumina-on #settings-pane .settings-body { display: block; height: 100%; }
+  /* Menu list view (default on phone) — automatically switch to results when settings search is active */
+  html.lumina-on #settings-pane:not(.lu-mob-detail) #settings-panes:not(.settings-search-active) { display: none !important; }
+  html.lumina-on #settings-pane:not(.lu-mob-detail):has(#settings-panes.settings-search-active) #lu-settings-rail { display: none !important; }
+  html.lumina-on #settings-pane.lu-mob-detail #lu-settings-rail { display: none !important; }
+  html.lumina-on #lu-settings-rail {
+    display: flex; flex-direction: column; gap: 16px; height: 100%; overflow-y: auto; padding: 4px 0 24px;
+  }
+  html.lumina-on .lu-sr-list { flex: 0 0 auto; overflow: visible; display: flex; flex-direction: column; gap: 4px; }
+  html.lumina-on .lu-mob-acc-card {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+    padding: 16px 18px; border-radius: 16px;
+    background: rgba(255, 255, 255, 0.055); border: 1px solid var(--lu-border);
+    text-align: left; color: #fff;
+  }
+  html.lumina-on.lumina-oled .lu-mob-acc-card { background: rgba(255, 255, 255, 0.06); }
+  html.lumina-on .lu-mob-acc-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  html.lumina-on .lu-mob-acc-meta strong { font-size: 16px; font-weight: 600; color: #fff; }
+  html.lumina-on .lu-mob-acc-meta span { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--lu-muted); }
+  html.lumina-on .lu-mob-acc-badge {
+    padding: 5px 12px; border-radius: 999px; background: #fff; color: #0c0c12;
+    font-size: 12.5px; font-weight: 600; text-transform: capitalize; flex-shrink: 0;
+  }
+  html.lumina-on .lu-sr-label {
+    display: block; font-size: 13px; font-weight: 500; text-transform: none; letter-spacing: 0;
+    color: var(--lu-muted); padding: 10px 4px 6px;
+  }
+  html.lumina-on .lu-sr-group {
+    display: flex; flex-direction: column; border-radius: 16px; overflow: hidden;
+    background: rgba(255, 255, 255, 0.05); border: 1px solid var(--lu-border);
+  }
+  html.lumina-on.lumina-oled .lu-sr-group { background: rgba(255, 255, 255, 0.055); }
+  html.lumina-on #lu-settings-rail .lu-sr-btn {
+    height: 54px; padding: 0 16px; border-radius: 0; border: 0;
+    border-bottom: 1px solid var(--lu-border);
+    background: transparent; color: #f3f3f7; font-size: 16px; font-weight: 450;
+    justify-content: flex-start; gap: 14px;
+  }
+  html.lumina-on #lu-settings-rail .lu-sr-btn:last-child { border-bottom: 0; }
+  html.lumina-on #lu-settings-rail .lu-sr-btn.active { background: transparent; color: #fff; font-weight: 450; }
+  html.lumina-on #lu-settings-rail .lu-sr-btn:active { background: rgba(255, 255, 255, 0.08); }
+  html.lumina-on .lu-sr-ic { display: inline-flex; color: var(--lu-soft); flex-shrink: 0; }
+  html.lumina-on .lu-sr-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html.lumina-on .lu-sr-chev { display: inline-flex; color: var(--lu-muted-2); flex-shrink: 0; }
+  html.lumina-on .lu-sr-foot { padding: 4px 0 0; border-top: 0; }
+  html.lumina-on .lu-sr-adv { padding: 14px 16px; border-radius: 16px; height: auto; }
+  html.lumina-on .lu-sr-adv-text strong { font-size: 15px; }
+  html.lumina-on .lu-sr-adv-text small { display: block; font-size: 12.5px; }
+
+  /* Drill-in detail view inside Settings */
+  html.lumina-on .lu-mob-set-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 2px 0 10px; border-bottom: 1px solid var(--lu-border); margin-bottom: 4px;
+  }
+  html.lumina-on #settings-pane:not(.lu-mob-detail) #settings-panes.settings-search-active .lu-mob-set-cur {
+    font-size: 0;
+  }
+  html.lumina-on #settings-pane:not(.lu-mob-detail) #settings-panes.settings-search-active .lu-mob-set-cur::after {
+    content: "Search results"; font-size: 15px; font-weight: 600; color: #fff;
+  }
+  html.lumina-on .lu-mob-set-back {
+    display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 10px 0 6px;
+    border-radius: 10px; background: rgba(255, 255, 255, 0.06); color: #fff; font-size: 13.5px; font-weight: 500;
+  }
+  html.lumina-on .lu-mob-set-cur { font-size: 15px; font-weight: 600; color: #fff; }
+  html.lumina-on #settings-pane .settings-panes { grid-column: 1; height: 100%; padding: 0 0 28px 0; }
+  html.lumina-on #settings-pane .settings-section,
+  html.lumina-on #settings-pane .settings-card { padding: 15px 14px; }
+
+  /* Artifacts full-width sheet on phones */
+  html.lumina-on .art-view { padding: calc(64px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+  html.lumina-on .art-gallery { grid-template-columns: 1fr; }
+  html.lumina-on body.art-open .art-panel {
+    position: fixed !important; inset: 0 !important; width: 100% !important; height: var(--lu-vvh, 100dvh) !important;
+    z-index: 80; border-left: 0;
+  }
+  html.lumina-on .art-head, html.lumina-on .art-bar, html.lumina-on .art-stage, html.lumina-on .art-foot { min-width: 0; }
+  html.lumina-on .art-head { padding: env(safe-area-inset-top) 12px 0 16px; height: calc(54px + env(safe-area-inset-top)); }
+  html.lumina-on .art-bar { padding: 0 12px 10px 16px; }
+  html.lumina-on .art-foot { padding: 0 12px env(safe-area-inset-bottom) 16px; }
+  html.lumina-on .art-resize { display: none; }
+
+  /* Widgets adapt gracefully to phone width */
+  html.lumina-on .w-stats { grid-template-columns: repeat(min(var(--n), 2), minmax(0, 1fr)); }
+  html.lumina-on .w-bar-row { grid-template-columns: 88px 1fr 30px; }
+  html.lumina-on .w-donut { grid-template-columns: 96px 1fr; }
+  html.lumina-on .w-don-svg { width: 96px; height: 96px; }
+
+  /* Command palette sits higher so the soft keyboard doesn't cover results */
+  html.lumina-on #lu-cmd { width: calc(100vw - 24px); margin: max(16px, env(safe-area-inset-top)) auto auto; }
+}
+
+/* Live voice-call status pill above the composer (desktop + mobile) */
+html.lumina-on #voice-indicator {
+  display: none; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px;
+  background: rgba(248, 113, 113, 0.14); border: 1px solid rgba(248, 113, 113, 0.38);
+  color: #fecaca; font-size: 12px; font-weight: 500;
+}
+html.lumina-on #voice-indicator.active { display: inline-flex; }
+html.lumina-on #voice-indicator .voice-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: #f87171;
+  box-shadow: 0 0 8px rgba(248, 113, 113, 0.8);
+}
+
+/* ── Auth Profile (Personal / Work) top-right toggle + sidebar badge ── */
+html.lumina-on .lu-auth-profile {
+  display: inline-flex; align-items: center; height: 32px; padding: 3px;
+  border-radius: 999px; border: 1px solid var(--lu-border);
+  background: rgba(17, 17, 22, 0.58); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  gap: 2px; flex-shrink: 0;
+  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
+}
+html.lumina-on .lu-auth-profile[hidden] { display: none; }
+html.lumina-on .lu-auth-profile.is-work {
+  border-color: rgba(245, 158, 11, 0.36);
+  background: rgba(24, 18, 10, 0.66);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.08) inset;
+}
+html.lumina-on .lu-ap-seg {
+  font: 500 11.5px/1 var(--lu-font); letter-spacing: 0.01em;
+  height: 24px; padding: 0 10px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--lu-muted); cursor: pointer;
+  white-space: nowrap;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+html.lumina-on .lu-ap-seg:hover:not(.active) { color: var(--lu-text); }
+html.lumina-on .lu-ap-seg.active {
+  background: rgba(255, 255, 255, 0.13); color: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+html.lumina-on .lu-auth-profile.is-work .lu-ap-seg[data-profile="work"].active {
+  background: rgba(245, 158, 11, 0.22); color: #fcd34d;
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.34);
+}
+html.lumina-oled.lumina-on .lu-auth-profile:not(.is-work) { background: rgba(0, 0, 0, 0.62); }
+html.lumina-oled.lumina-on .lu-auth-profile.is-work { background: rgba(16, 11, 4, 0.82); }
+
+html.lumina-on .lu-work-badge {
+  font: 600 9.5px/1 var(--lu-mono); letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 2px 5px; border-radius: 4px; flex-shrink: 0; margin-left: 4px;
+  background: rgba(245, 158, 11, 0.14); color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.30);
+}
+html.lumina-on .lu-item:hover .lu-work-badge,
+html.lumina-on .lu-item:focus-within .lu-work-badge { display: none; }
+
+@media (max-width: 639px), (max-width: 768px) and (max-aspect-ratio: 3/4) {
+  html.lumina-on .lu-auth-profile { height: 34px; padding: 2px; }
+  html.lumina-on .lu-ap-seg { height: 28px; padding: 0 9px; font-size: 11px; }
+}
+
+/* ── Work Profile Settings UI ── */
+#settings-work-profile-body {
+  display: flex; flex-direction: column; gap: 14px; margin-top: 10px;
+}
+.wp-summary-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 8px 12px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025); border: 1px solid var(--lu-border, rgba(255,255,255,0.1));
+}
+.wp-summary-pill, .wp-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: 500 11px/1.2 var(--lu-mono, monospace);
+  padding: 4px 8px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06); color: var(--lu-muted, #a1a1aa);
+  border: 1px solid var(--lu-border, rgba(255,255,255,0.1));
+}
+.wp-summary-pill.is-ok, .wp-pill.is-ok {
+  background: rgba(52, 211, 153, 0.12); color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.32);
+}
+.wp-pill.is-warn {
+  background: rgba(245, 158, 11, 0.14); color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.34);
+}
+.wp-summary-hint { font-size: 11.5px; color: var(--lu-muted, #a1a1aa); }
+.wp-vendor-list { display: flex; flex-direction: column; gap: 10px; }
+.wp-card {
+  padding: 12px 14px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025); border: 1px solid var(--lu-border, rgba(255,255,255,0.1));
+  display: flex; flex-direction: column; gap: 10px;
+}
+html.lumina-oled.lumina-on .wp-card,
+html.lumina-oled.lumina-on .wp-custom-row,
+html.lumina-oled.lumina-on .wp-summary-bar { background: rgba(255, 255, 255, 0.02); }
+.wp-card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.wp-card-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.wp-card-head-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wp-prefixes { display: inline-flex; gap: 4px; font-size: 11px; color: var(--lu-muted, #a1a1aa); }
+.wp-prefixes code { font-size: 10.5px; padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,0.05); }
+.wp-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px;
+}
+.wp-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wp-field label { font-size: 11.5px; color: var(--lu-soft, #d4d4d8); margin: 0; }
+.wp-opt { color: var(--lu-muted, #8b8b96); font-weight: 400; }
+.wp-secret-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wp-secret-row .wp-input { flex: 1; min-width: 0; }
+.wp-input { width: 100%; box-sizing: border-box; }
+.wp-textarea {
+  width: 100%; box-sizing: border-box; font: 11.5px/1.45 var(--lu-mono, monospace);
+  resize: vertical; min-height: 68px;
+}
+.wp-subdetails {
+  border-top: 1px solid var(--lu-border, rgba(255,255,255,0.08)); padding-top: 8px;
+}
+.wp-subdetails > summary {
+  cursor: pointer; font-size: 12px; color: var(--lu-soft, #d4d4d8); user-select: none;
+}
+.wp-mini-ok { color: #6ee7b7; font-size: 11px; margin-left: 4px; }
+.wp-cc-import { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.wp-cc-import-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wp-file-label { display: inline-flex; align-items: center; cursor: pointer; margin: 0; }
+.wp-inline-result { font-size: 11.5px; color: var(--lu-muted, #a1a1aa); min-height: 0; }
+.wp-inline-result.is-ok { color: #6ee7b7; }
+.wp-inline-result.is-warn { color: #fcd34d; }
+.wp-inline-result.is-err, .wp-err { color: #fca5a5; }
+.wp-subblock {
+  display: flex; flex-direction: column; gap: 8px; padding-top: 8px;
+  border-top: 1px solid var(--lu-border, rgba(255,255,255,0.08));
+}
+.wp-subhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wp-subhead h5 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--lu-text, #f3f3f7); }
+.wp-custom-list { display: flex; flex-direction: column; gap: 8px; }
+.wp-custom-row {
+  padding: 10px 12px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025); border: 1px solid var(--lu-border, rgba(255,255,255,0.1));
+  display: flex; flex-direction: column; gap: 8px;
+}
+.wp-custom-grid {
+  display: grid; grid-template-columns: minmax(90px, 0.7fr) minmax(180px, 1.6fr) minmax(150px, 1.2fr) minmax(105px, 0.7fr);
+  gap: 8px;
+}
+@media (max-width: 780px) {
+  .wp-custom-grid { grid-template-columns: 1fr; }
+}
+.wp-custom-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wp-empty-custom { font-size: 12px; color: var(--lu-muted, #8b8b96); padding: 4px 0; }
+.wp-routing-top-grid {
+  display: grid; grid-template-columns: minmax(260px, 1.4fr) minmax(220px, 1fr);
+  gap: 12px; align-items: start;
+}
+@media (max-width: 780px) {
+  .wp-routing-top-grid { grid-template-columns: 1fr; }
+}
+.wp-preset-field { max-width: 360px; }
+.wp-discover-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.wp-tier-label-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.wp-tier-clear {
+  background: none; border: none; padding: 0; cursor: pointer;
+  font-size: 11px; color: var(--lu-muted, #8b8b96);
+}
+.wp-tier-clear:hover { color: #fca5a5; text-decoration: underline; }
+.wp-tier-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px; margin-top: 10px;
+}
+.wp-tier-combo .ml-combobox-trigger,
+#wp-primary-model-slot .ml-combobox-trigger { width: 100%; }
+.wp-footer {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding-top: 10px; border-top: 1px solid var(--lu-border, rgba(255,255,255,0.08));
+}
+.wp-status-msg { font-size: 12px; color: var(--lu-muted, #a1a1aa); }
+.wp-status-msg.is-ok { color: #6ee7b7; }
+.wp-status-msg.is-err { color: #fca5a5; }
+
+
+
+/* ── Per-message Delete / Rewind actions ───────────────────────────── */
+.chat-msg { position: relative; }
+.chat-msg-actions {
+  position: absolute; top: 3px; right: 5px; z-index: 3;
+  display: flex; gap: 2px;
+  opacity: 0; pointer-events: none;
+  transition: opacity .12s ease;
+}
+.chat-msg:hover .chat-msg-actions,
+.chat-msg:focus-within .chat-msg-actions { opacity: 1; pointer-events: auto; }
+.chat-msg-action {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  padding: 3px 4px; border-radius: 6px; line-height: 0;
+  color: var(--lu-muted, #8b8b96);
+}
+.chat-msg-action:hover { background: rgba(255, 255, 255, .08); color: var(--lu-fg, #e8e8ea); }
+.chat-msg-action.delete:hover { color: #fca5a5; }
+.chat-msg-action svg { width: 13px; height: 13px; display: block; }
+html.lumina-on .chat-row.user .chat-msg-actions { right: auto; left: 5px; }

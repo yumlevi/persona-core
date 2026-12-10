@@ -1,0 +1,529 @@
+{
+  "temps-stats": {
+    "type": "stats",
+    "source": "ha_get_state · now",
+    "items": [
+      {
+        "label": "Thermostat",
+        "value": "21.0",
+        "unit": "°C",
+        "sub": "Heat · idle at setpoint 21°",
+        "tone": "ok"
+      },
+      {
+        "label": "Living room",
+        "value": "19.1",
+        "unit": "°C",
+        "sub": "low 16.8° at 12:00",
+        "tone": "cool",
+        "spark": [
+          19.5,
+          19.5,
+          18.5,
+          16.8,
+          17.5,
+          18.8,
+          20.0,
+          20.6,
+          20.6,
+          20.7,
+          20.7,
+          20.7,
+          20.7,
+          19.9,
+          18.0,
+          18.3,
+          17.9,
+          17.7,
+          16.8,
+          17.8,
+          17.3,
+          16.9,
+          19.1
+        ],
+        "color": "#6ee7ff"
+      },
+      {
+        "label": "Ella's room",
+        "value": "18.4",
+        "unit": "°C",
+        "sub": "AC off",
+        "tone": "cool",
+        "spark": [
+          19.5,
+          19.5,
+          19.5,
+          19.5,
+          19.5,
+          18.7,
+          18.6,
+          18.6,
+          18.6,
+          18.6,
+          18.6,
+          18.6,
+          18.6,
+          19.1,
+          19.2,
+          19.2,
+          19.2,
+          19.2,
+          19.2,
+          19.2,
+          19.2,
+          18.4,
+          18.4
+        ],
+        "color": "#c084fc"
+      },
+      {
+        "label": "Master bedroom",
+        "value": "19.6",
+        "unit": "°C",
+        "sub": "AC heat → 21.1°",
+        "tone": "warm",
+        "spark": [
+          20.2,
+          20.2,
+          20.6,
+          20.9,
+          20.9,
+          20.9,
+          20.9,
+          21.7,
+          21.9,
+          21.9,
+          21.9,
+          21.9,
+          21.9,
+          21.9,
+          21.9,
+          21.7,
+          21.6,
+          21.1,
+          20.6,
+          20.6,
+          20.4,
+          19.6,
+          19.6
+        ],
+        "color": "#ffb86b"
+      }
+    ]
+  },
+  "temps-line": {
+    "type": "line",
+    "title": "Room temperature · last 24h",
+    "source": "ha_get_history · statistics · hourly mean",
+    "unit": "°",
+    "labels": [
+      "18:00",
+      "19:00",
+      "20:00",
+      "21:00",
+      "22:00",
+      "23:00",
+      "00:00",
+      "01:00",
+      "02:00",
+      "03:00",
+      "04:00",
+      "05:00",
+      "06:00",
+      "07:00",
+      "08:00",
+      "09:00",
+      "10:00",
+      "11:00",
+      "12:00",
+      "13:00",
+      "14:00",
+      "15:00",
+      "16:00"
+    ],
+    "series": [
+      {
+        "name": "Living room",
+        "color": "#6ee7ff",
+        "data": [
+          19.5,
+          19.5,
+          18.5,
+          16.8,
+          17.5,
+          18.8,
+          20.0,
+          20.6,
+          20.6,
+          20.7,
+          20.7,
+          20.7,
+          20.7,
+          19.9,
+          18.0,
+          18.3,
+          17.9,
+          17.7,
+          16.8,
+          17.8,
+          17.3,
+          16.9,
+          19.1
+        ]
+      },
+      {
+        "name": "Ella's room",
+        "color": "#c084fc",
+        "data": [
+          19.5,
+          19.5,
+          19.5,
+          19.5,
+          19.5,
+          18.7,
+          18.6,
+          18.6,
+          18.6,
+          18.6,
+          18.6,
+          18.6,
+          18.6,
+          19.1,
+          19.2,
+          19.2,
+          19.2,
+          19.2,
+          19.2,
+          19.2,
+          19.2,
+          18.4,
+          18.4
+        ]
+      },
+      {
+        "name": "Master bedroom",
+        "color": "#ffb86b",
+        "data": [
+          20.2,
+          20.2,
+          20.6,
+          20.9,
+          20.9,
+          20.9,
+          20.9,
+          21.7,
+          21.9,
+          21.9,
+          21.9,
+          21.9,
+          21.9,
+          21.9,
+          21.9,
+          21.7,
+          21.6,
+          21.1,
+          20.6,
+          20.6,
+          20.4,
+          19.6,
+          19.6
+        ]
+      }
+    ]
+  },
+  "temps-confirm": {
+    "type": "confirm",
+    "title": "Change a device",
+    "source": "ha_call_service",
+    "text": "Ella's room has been the coldest room since 16:00. Turn its AC on in heat mode, matching the master bedroom?",
+    "items": [
+      "climate.ella_s_room_ac → hvac_mode: heat",
+      "temperature: 21.1"
+    ],
+    "ok": "Turn it on",
+    "cancel": "Leave it"
+  },
+  "tower-donut": {
+    "type": "donut",
+    "title": "Containers on Host",
+    "source": "docker ps -a · just now",
+    "centerLabel": "containers",
+    "items": [
+      {
+        "label": "Running",
+        "value": 34,
+        "color": "#34d399"
+      },
+      {
+        "label": "Exited",
+        "value": 13,
+        "color": "#ffb86b"
+      },
+      {
+        "label": "Created, never started",
+        "value": 3,
+        "color": "rgba(243,243,247,.35)"
+      }
+    ]
+  },
+  "tower-bar": {
+    "type": "bar",
+    "title": "Memory (MiB) · top 10",
+    "source": "docker stats --no-stream",
+    "items": [
+      {
+        "label": "binhex-plex",
+        "value": 3185,
+        "color": "#6ee7ff"
+      },
+      {
+        "label": "spore",
+        "value": 2280,
+        "color": "#c084fc"
+      },
+      {
+        "label": "tdarr",
+        "value": 1836,
+        "color": "#6ee7ff"
+      },
+      {
+        "label": "binhex-radarr",
+        "value": 625,
+        "color": "#6ee7ff"
+      },
+      {
+        "label": "media-app",
+        "value": 587,
+        "color": "#6ee7ff"
+      },
+      {
+        "label": "sonarr",
+        "value": 545,
+        "color": "#6ee7ff"
+      },
+      {
+        "label": "binhex-prowlarr",
+        "value": 534,
+        "color": "#6ee7ff"
+      },
+      {
+        "label": "FMD2-wine",
+        "value": 525,
+        "color": "#6ee7ff"
+      },
+      {
+        "label": "binhex-sonarr",
+        "value": 471,
+        "color": "#6ee7ff"
+      },
+      {
+        "label": "overseerr",
+        "value": 463,
+        "color": "#6ee7ff"
+      }
+    ],
+    "total": "tdarr is the only busy one right now: 59% CPU while transcoding."
+  },
+  "tower-table": {
+    "type": "table",
+    "title": "Not running",
+    "source": "docker ps -a --filter status=exited,created",
+    "columns": [
+      "Container",
+      "State",
+      "Since"
+    ],
+    "rows": [
+      [
+        "Cleanarr",
+        "exited (255)",
+        "3 weeks"
+      ],
+      [
+        "biphy-hub",
+        "exited (0)",
+        "2 weeks"
+      ],
+      [
+        "sloppy-api-1",
+        "exited (0)",
+        "2 weeks"
+      ],
+      [
+        "sloppy-android-emulator",
+        "exited (137)",
+        "2 weeks"
+      ],
+      [
+        "sloppy-history-sync-1",
+        "exited (1)",
+        "2 weeks"
+      ],
+      [
+        "sloppy-relay-1",
+        "exited (1)",
+        "2 weeks"
+      ],
+      [
+        "sloppy-embedder-1",
+        "exited (0)",
+        "2 weeks"
+      ],
+      [
+        "sloppy-postgres-1",
+        "exited (0)",
+        "2 weeks"
+      ],
+      [
+        "Matrix-Postgres",
+        "exited (0)",
+        "2 months"
+      ],
+      [
+        "rocm-ai",
+        "exited (0)",
+        "4 months"
+      ],
+      [
+        "sloppy-generator-media-init-1",
+        "exited (255)",
+        "4 months"
+      ],
+      [
+        "sloppy-media-init-1",
+        "exited (0)",
+        "4 months"
+      ],
+      [
+        "sloppy-relay-secrets-init-1",
+        "exited (0)",
+        "4 months"
+      ],
+      [
+        "Matrix",
+        "created",
+        "never started"
+      ],
+      [
+        "Hermes-Agent",
+        "created",
+        "never started"
+      ],
+      [
+        "sloppy-generator-1",
+        "created",
+        "never started"
+      ]
+    ]
+  },
+  "modes-tl": {
+    "type": "timeline",
+    "title": "House light mode · last 24h",
+    "source": "ha_get_history · input_select.house_light_mode",
+    "tz": "America/Phoenix",
+    "start": "2026-12-03T17:28:00-07:00",
+    "end": "2026-12-04T17:28:00-07:00",
+    "colors": {
+      "evening": "#ffb86b",
+      "chill": "#f472b6",
+      "night": "#7c83ff",
+      "early_day": "#fde047",
+      "normal": "#6ee7ff"
+    },
+    "segments": [
+      {
+        "state": "evening",
+        "from": "2026-12-03T17:28:00-07:00",
+        "to": "2026-12-03T20:00:00-07:00"
+      },
+      {
+        "state": "chill",
+        "from": "2026-12-03T20:00:00-07:00",
+        "to": "2026-12-03T20:54:16-07:00"
+      },
+      {
+        "state": "evening",
+        "from": "2026-12-03T20:54:16-07:00",
+        "to": "2026-12-03T22:12:08-07:00"
+      },
+      {
+        "state": "night",
+        "from": "2026-12-03T22:12:08-07:00",
+        "to": "2026-12-04T08:19:40-07:00"
+      },
+      {
+        "state": "early_day",
+        "from": "2026-12-04T08:19:40-07:00",
+        "to": "2026-12-04T10:19:40-07:00"
+      },
+      {
+        "state": "normal",
+        "from": "2026-12-04T10:19:40-07:00",
+        "to": "2026-12-04T16:28:37-07:00"
+      },
+      {
+        "state": "evening",
+        "from": "2026-12-04T16:28:37-07:00",
+        "to": "2026-12-04T17:28:00-07:00"
+      }
+    ],
+    "ticks": [
+      {
+        "at": "2026-12-03T17:28:00-07:00",
+        "label": "17:28"
+      },
+      {
+        "at": "2026-12-03T22:12:08-07:00",
+        "label": "22:12"
+      },
+      {
+        "at": "2026-12-04T08:19:40-07:00",
+        "label": "08:19"
+      },
+      {
+        "at": "2026-12-04T17:28:00-07:00",
+        "label": "17:28 now"
+      }
+    ]
+  },
+  "garage-ents": {
+    "type": "entities",
+    "title": "Garage Office · right now",
+    "source": "ha_get_state",
+    "items": [
+      {
+        "name": "TV backlight",
+        "entity": "light.tvBackLight",
+        "state": "on",
+        "sub": "100% · 2202K"
+      },
+      {
+        "name": "Standing LED 1",
+        "entity": "light.standingLED1",
+        "state": "on",
+        "sub": "100% · 2700K"
+      },
+      {
+        "name": "Standing LED 2",
+        "entity": "light.standingLED2",
+        "state": "on",
+        "sub": "100% · 2700K"
+      },
+      {
+        "name": "Fan 1",
+        "entity": "switch.fan_1",
+        "state": "on",
+        "kind": "fan",
+        "sub": "Broadlink RF"
+      },
+      {
+        "name": "Fan 2",
+        "entity": "switch.fan_2",
+        "state": "on",
+        "kind": "fan",
+        "sub": "Broadlink RF"
+      }
+    ],
+    "note": "Preview: the switches only change this widget. Fan states are assumed (RF has no feedback)."
+  }
+}

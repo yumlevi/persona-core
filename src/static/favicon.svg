@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Persona">
+  <defs>
+    <radialGradient id="sp-fav-ring" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#000000"/>
+      <stop offset="62%" stop-color="#000000"/>
+      <stop offset="70%" stop-color="#7a0608"/>
+      <stop offset="75%" stop-color="#ff3508"/>
+      <stop offset="80%" stop-color="#ffb80f"/>
+      <stop offset="84%" stop-color="#28f56a"/>
+      <stop offset="89%" stop-color="#0ce6ff"/>
+      <stop offset="94%" stop-color="#1444ff"/>
+      <stop offset="98%" stop-color="#5a1ff0"/>
+      <stop offset="100%" stop-color="#0a0e28"/>
+    </radialGradient>
+    <radialGradient id="sp-fav-flare1" cx="79%" cy="27%" r="16%">
+      <stop offset="0%" stop-color="#fffaf0" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#ffd26a" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ff6600" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sp-fav-flare2" cx="21%" cy="74%" r="17%">
+      <stop offset="0%" stop-color="#dcfbff" stop-opacity="0.9"/>
+      <stop offset="48%" stop-color="#18dcff" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#2040ff" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="sp-fav-clip">
+      <circle cx="32" cy="32" r="29"/>
+    </clipPath>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#050508"/>
+  <g clip-path="url(#sp-fav-clip)">
+    <circle cx="32" cy="32" r="29" fill="url(#sp-fav-ring)"/>
+    <circle cx="32" cy="32" r="29" fill="url(#sp-fav-flare1)"/>
+    <circle cx="32" cy="32" r="29" fill="url(#sp-fav-flare2)"/>
+    <ellipse cx="31.3" cy="32.4" rx="19.6" ry="18.9" transform="rotate(-18 32 32)" fill="#000000"/>
+  </g>
+  <circle cx="32" cy="32" r="28.6" fill="none" stroke="#8fb4ff" stroke-opacity="0.52" stroke-width="1"/>
+</svg>

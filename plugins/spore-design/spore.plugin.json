@@ -1,0 +1,25 @@
+{
+  "id": "spore-design",
+  "name": "Persona Design",
+  "version": "0.1.0",
+  "kind": "app",
+  "entry": "./index.js",
+  "description": "Graph-backed Persona design workspace for asset intake, web artifacts, design decisions, and exports.",
+  "category": "design",
+  "app": {
+    "id": "spore-design",
+    "label": "Design",
+    "linkId": "design",
+    "mountPath": "/design",
+    "apiPrefix": "/api/design",
+    "sharedGraphRole": "design_kb",
+    "projectGraphRole": "design-project",
+    "extensionPoints": [
+      "design-tool",
+      "canvas-template",
+      "asset-processor",
+      "exporter",
+      "eval-pack"
+    ]
+  }
+}

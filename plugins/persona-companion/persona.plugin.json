@@ -1,0 +1,9 @@
+{
+  "id": "persona-companion",
+  "name": "Persona Companion (Desktop Control)",
+  "version": "1.0.0",
+  "kind": "tool",
+  "entry": "./index.js",
+  "depends": [],
+  "description": "Always-on Windows/macOS/Linux system-tray companion bridge. Lets Persona control the user's connected computer (pc_exec, pc_powershell, pc_read_file, pc_write_file, pc_edit_file, pc_list_dir, pc_grep, pc_glob, pc_bg_*, pc_apps, pc_windows, pc_ui_*, pc_screenshot, pc_mouse_click, pc_key_press, pc_clipboard_*, pc_open, pc_notify) from both the companion app itself and remotely from web, Android, or Telegram threads."
+}

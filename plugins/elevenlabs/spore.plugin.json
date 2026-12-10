@@ -1,0 +1,9 @@
+{
+  "id": "elevenlabs",
+  "name": "ElevenLabs Voice (TTS & Scribe STT)",
+  "version": "1.1.0",
+  "kind": "tool",
+  "entry": "./index.js",
+  "depends": [],
+  "description": "Text-to-speech and Scribe speech-to-text via ElevenLabs using a single API key (plugins.elevenlabs.apiKey or XI_API_KEY). Registers both TTS and STT providers for web chat, voice calls, and Telegram voice notes."
+}
