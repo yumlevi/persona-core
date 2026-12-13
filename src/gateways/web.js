@@ -4793,6 +4793,7 @@ class WebGateway {
     };
     const checkAuth = (req, res) => checkCreatorAuthAsync(req, res);
     const getSessionFromReq = req => authPolicy.getSessionFromReq(req);
+    const credentials = this._credentialHandlers = require('./web/credentials').createCredentialHandlers(this.config, req => authContextFromReq(req));
     const authContextFromReq = req => authPolicy.authContextFromReq(req);
 
     const requireGraphApiAuth = async (req, res) => {
@@ -4822,6 +4823,7 @@ class WebGateway {
     };
 
     const server = http.createServer(async (req, res) => {
+      if (req.url.split('?', 1)[0] === '/api/settings/credentials') return credentials.handle(req, res);
       const urlPath = req.url.split('?')[0];
 
       res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -5024,8 +5026,10 @@ class WebGateway {
         const userGraphSlug = valid && role === 'webapp' && username
           ? ensureAndPersistWebUserGraph(username, { reason: 'auth-check' })
           : null;
+        const chatgptSubUser = require('../providers/profiles').getChatgptSubUser(this.config);
+        const chatgptSubAllowed = !!(valid && role === 'creator' && username && chatgptSubUser && username === chatgptSubUser);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ authenticated: valid, needsAuth, role, hasWebappUsers, username, wizardNeeded, userGraphSlug }));
+        res.end(JSON.stringify({ authenticated: valid, needsAuth, role, hasWebappUsers, username, wizardNeeded, userGraphSlug, chatgptSubAllowed }));
         return;
       }
 
@@ -9595,6 +9599,11 @@ class WebGateway {
               sessionCookieName: ws._sessionCookieName || null,
               deviceId: isCli ? (originWs?._deviceId || ws._deviceId || null) : null,
               modelRoutingOverride,
+              // Server-trusted: only a live foreground web chat submit by an
+              // authenticated user is interactive. Background turns (wakeups,
+              // task results, workers) never come through this path, and a CLI
+              // turn is never interactive for the web-only subscription.
+              interactive: !isCli && !!rawWs._user,
               trigger: 'dm',
               platform: isCli ? 'cli' : 'web',
               isDm: !isCli,
@@ -10330,6 +10339,7 @@ class WebGateway {
 
   async _handleApiProxy(req, res, matched, proxyRoute) {
     const handler = createApiProxyHandler({
+      credentials: this._credentialHandlers,
       fetchVaultKey: keyName => this._fetchVaultKey(keyName),
       log: this.log,
       redactSecrets: _redactSecrets,

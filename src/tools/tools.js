@@ -1425,15 +1425,30 @@ class ToolSystem {
       },
       {
         name: 'web_fetch',
-        description: 'Fetch a URL and extract its text content. Returns the page title and readable text. Use to read articles, documentation, web pages, or API responses. Prefer fetching primary sources (official docs, research papers, release blogs) over secondary summaries. For API calls requiring authentication, use the `credential` parameter with the vault key name (e.g. "REPLICATE_API_TOKEN") — the request is proxied through the manager which injects the key securely, so you never need to handle raw API keys.',
+        description: 'Fetch a URL and extract its text content. Returns the page title and readable text. Use to read articles, documentation, web pages, or API responses. Prefer fetching primary sources (official docs, research papers, release blogs) over secondary summaries. For API calls requiring authentication, use the `credential` parameter with the vault key name (e.g. "REPLICATE_API_TOKEN") — the server supplies the key. Standalone vault: creator/admin only, injects each credential\'s configured auth header/scheme (default Authorization: Bearer) at its bound HTTPS origin (or any public HTTPS origin if blank), no redirects, and supports workspace-contained `bodyFile`, `fileFields`, and `saveTo` for uploads and binary downloads.',
         input_schema: {
           type: 'object',
           properties: {
             url: { type: 'string', description: 'URL to fetch' },
             maxLength: { type: 'number', description: 'Max characters to return (default 8000)' },
-            credential: { type: 'string', description: 'Vault key name for authenticated API calls (e.g. "REPLICATE_API_TOKEN"). The request is routed through the secure manager proxy which injects the key.' },
+            credential: { type: 'string', description: 'Vault key name for authenticated API calls (e.g. "REPLICATE_API_TOKEN"). Injected server-side by the Manager proxy or standalone vault using the key\'s configured auth header and prefix.' },
             method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], description: 'HTTP method (default GET). Required for API calls.' },
             body: { type: 'object', description: 'Request body for POST/PUT/PATCH requests. Sent as JSON.' },
+            bodyFile: { type: 'string', description: 'Standalone vault only: absolute path inside /workspace whose raw bytes (up to 16 MB) are sent as the request body. Cannot be combined with body, fileFields, or GET.' },
+            fileFields: {
+              type: 'object',
+              description: 'Standalone vault only: map of top-level JSON body field name to { path, format, mimeType? } where path is an absolute file inside /workspace and format is "data_uri", "base64", or "utf8" (12 MB total raw / 18 MB JSON). Merged into a copy of body; cannot be combined with bodyFile or GET.',
+              additionalProperties: {
+                type: 'object',
+                properties: {
+                  path: { type: 'string', description: 'Absolute file path inside /workspace' },
+                  format: { type: 'string', enum: ['data_uri', 'base64', 'utf8'], description: 'Encoding format for the injected field value' },
+                  mimeType: { type: 'string', description: 'MIME type for data_uri (optional for common extensions like .mp4, .wav, .mp3, .png, .jpg, .webp, .pdf)' },
+                },
+                required: ['path', 'format'],
+              },
+            },
+            saveTo: { type: 'string', description: 'Standalone vault only: absolute path inside /workspace where the response body (up to 128 MB) is written atomically after secret-echo checks. Returns { savedTo, bytes, contentType, url, proxied }.' },
             headers: { type: 'object', description: 'Additional headers to include in the request.' },
           },
           required: ['url'],
@@ -1654,7 +1669,7 @@ class ToolSystem {
           type: 'object',
           properties: {
             action: { type: 'string', enum: ['list', 'get', 'set', 'delete', 'vault_list'], description: 'list: show local env vars (masked). get: get a local key (masked). set: set a local key. delete: remove a local key. vault_list: list vault key metadata without values.' },
-            key: { type: 'string', description: 'Environment variable or vault key name (for get/set/delete/vault_get)' },
+            key: { type: 'string', description: 'Environment variable name (for get/set/delete)' },
             value: { type: 'string', description: 'Value to set (for set action)' },
           },
           required: ['action'],
@@ -1665,16 +1680,16 @@ class ToolSystem {
         description: (() => {
           const pub = this._currentPublicBaseUrl();
           const webPort = this._currentWebPort() || this.config.webPort || '<PERSONA_WEB_PORT>';
-          return `Start, stop, or check your web server. Served apps are exposed at unique mounted endpoints like ${pub ? `${pub}/serve/website_1/` : '/serve/website_1/'}; do not give users the bare Persona root/server IP. If publicUrl is unset, keep and share the relative mounted path; do not expand it to localhost. For a new app, choose a short unique name, write files under /workspace/web/<name>/, then call web_serve with action:"start", dir:"/workspace/web/<name>", and name:"<name>". ${pub ? `Public root: ${pub}/` : `Internal port: ${webPort}.`} Use action:"backend" for API apps: it serves the static dir and launches that app's own backend with APP_PORT, injects vault keys, proxies every non-file request under /serve/<name>/ (HTTP and WebSocket) to it with the /serve/<name> prefix stripped, and persists across restarts. Every app has its OWN backend and port: starting or redeploying one never stops another, so always pass the app's name. It reports started:true only once the backend is listening on APP_PORT; on failure it returns the error and captured stderr. Redeploying a running app is safe: the new backend starts next to the old one and replaces it only once it is listening, so a broken deploy leaves the previous version serving (previousVersionStillServing:true). The backend port can change between deploys; always read APP_PORT from the environment. action:"stop" with name stops only that app's backend; without name it stops the whole web server and all backends. action:"status" lists every app and backend. Frontends must use relative fetch paths (fetch('api/x'), not fetch('/api/x')). Detailed routing rules live in ref-web-architecture.`;
+          return `Start, stop, or check your web server. Served apps are exposed at unique mounted endpoints like ${pub ? `${pub}/serve/website_1/` : '/serve/website_1/'}; do not give users the bare Persona root/server IP. If publicUrl is unset, keep and share the relative mounted path; do not expand it to localhost. For a new app, choose a short unique name, write files under /workspace/web/<name>/, then call web_serve with action:"start", dir:"/workspace/web/<name>", and name:"<name>". ${pub ? `Public root: ${pub}/` : `Internal port: ${webPort}.`} Use action:"backend" for API apps: it serves the static dir and launches that app's own backend with APP_PORT, proxies every non-file request under /serve/<name>/ (HTTP and WebSocket) to it with the /serve/<name> prefix stripped, and persists across restarts. Every app has its OWN backend and port: starting or redeploying one never stops another, so always pass the app's name. It reports started:true only once the backend is listening on APP_PORT; on failure it returns the error and captured stderr. Redeploying a running app is safe: the new backend starts next to the old one and replaces it only once it is listening, so a broken deploy leaves the previous version serving (previousVersionStillServing:true). The backend port can change between deploys; always read APP_PORT from the environment. action:"stop" with name stops only that app's backend; without name it stops the whole web server and all backends. action:"status" lists every app and backend. Frontends must use relative fetch paths (fetch('api/x'), not fetch('/api/x')). Detailed routing rules live in ref-web-architecture.`;
         })(),
         input_schema: {
           type: 'object',
           properties: {
-            action: { type: 'string', enum: ['start', 'stop', 'status', 'backend'], description: 'start = serve static files for an app; backend = serve the app and launch/replace its own backend process (managed, vault keys auto-injected); status = list apps and backends; stop = with name: stop that app\'s backend only, without name: stop the whole server and every backend' },
+            action: { type: 'string', enum: ['start', 'stop', 'status', 'backend'], description: 'start = serve static files for an app; backend = serve the app and launch/replace its own backend process (standalone vault keys are not injected); status = list apps and backends; stop = with name: stop that app\'s backend only, without name: stop the whole server and every backend' },
             dir: { type: 'string', description: 'Directory to serve (default: /workspace/web). Created automatically if missing.' },
             name: { type: 'string', description: 'Unique mount name for this app, e.g. "website_1". The app is served at /serve/<name>/ (or /public/<name>/ when public:true) and owns its backend. Reuse the same name to redeploy an app; use a new name for a new app.' },
             public: { type: 'boolean', description: 'When true, exposes this mount publicly without requiring login at /public/<name>/ (and allows unauthenticated GETs to /serve/<name>/). Defaults to false (authenticated).' },
-            command: { type: 'string', description: 'Backend command (e.g. "node server.js"). Only for action:"backend". Gets APP_PORT + all vault keys as env vars.' },
+            command: { type: 'string', description: 'Backend command (e.g. "node server.js"). Only for action:"backend". Gets APP_PORT. Standalone vault keys are not environment variables.' },
             command_dir: { type: 'string', description: 'Working directory for backend command (default: same as dir).' },
           },
           required: ['action'],
@@ -2264,7 +2279,11 @@ Set wait:false when you've submitted a long background job and just want to retu
     // Run the handler inside an AsyncLocalStorage context. If the caller
     // didn't pass ctx (plugin path, legacy callers), fall back to the
     // `_sessionContexts` map + `_lastSessionKey` hint so tools still behave.
-    const resolvedCtx = ctx || _execContext.getStore() || this._resolveFallbackCtx();
+    // A best-effort session hint is not authorization for a vault operation.
+    const vaultOperation = (normalizedName === 'env_manage' && input?.action === 'vault_list')
+      || (normalizedName === 'web_fetch' && input?.credential !== undefined);
+    const resolvedCtx = ctx || _execContext.getStore()
+      || (vaultOperation && require('../vault').standalone(this.config) ? {} : this._resolveFallbackCtx());
     return await _execContext.run(resolvedCtx || {}, async () => {
       const sessionKey = resolvedCtx?.sessionKey || null;
       const platform = resolvedCtx?.platform;
@@ -4308,7 +4327,18 @@ Set wait:false when you've submitted a long background job and just want to retu
       const _qCtx = this._ctx?.() || {};
       const _qProfile = _qCtx.authProfile || this._currentAuthProfile || 'personal';
       const _qOverrideModels = _qCtx.modelRoutingOverride?.config?.models || _qCtx.modelRoutingOverride?.models || null;
-      const _model = _qOverrideModels?.learner || _qOverrideModels?.casual || this.config.learnerModel || this.config.casualModel || this.config.model;
+      const { firstNonSubscriptionModel: _firstNonSub } = require('../providers/profiles');
+      const _model = _firstNonSub([
+        _qOverrideModels?.learner,
+        _qOverrideModels?.casual,
+        this.config.learnerModel,
+        this.config.casualModel,
+        this.config.model,
+      ]);
+      if (!_model) {
+        const { noNonSubscriptionModelError } = require('../providers/profiles');
+        return { error: noNonSubscriptionModelError('graph query synthesis').message };
+      }
       const _qProfileConfig = _qProfile === 'personal' ? this.config : configForProfile(this.config, _qProfile);
       const system = wrapSystemPromptForModel(
         [{ type: 'text', text: `You are reasoning about entities in a knowledge graph. Given comprehensive context about one or more entities (facts, relationships, derived conclusions, reflections, conversation history), synthesize a thorough answer to the question.
@@ -5472,8 +5502,7 @@ Be specific — cite facts, dates, and patterns. If the answer involves reasonin
       abortCtrl,
     });
 
-    const _subOverrideModels = _dctx.modelRoutingOverride?.config?.models || _dctx.modelRoutingOverride?.models || this._currentModelRoutingOverride?.config?.models || null;
-    const subModel = model || _subOverrideModels?.subagent || _subOverrideModels?.normal || this.config.subagentModel || this.config.normalModel || this.config.model;
+    const subModel = this._subagentModel(model, _dctx);
     const SUBAGENT_TIMEOUT_CEILING_SEC = 7200;
     const maxTimeoutSec = Math.min(timeoutSeconds || this.config.subagentTimeoutSeconds || _eff.subagentTimeoutSeconds || 900, SUBAGENT_TIMEOUT_CEILING_SEC);
     const abortTimer = setTimeout(() => {
@@ -7122,7 +7151,15 @@ Be specific — cite facts, dates, and patterns. If the answer involves reasonin
     if (!url) return { error: 'URL is required' };
     if (_redirectDepth > 3) return { error: 'Too many redirects' };
 
-    // Route through manager vault proxy when a credential is specified
+    // A standalone credential request must never fall back to public fetch,
+    // even if the supplied key name is empty or invalid.
+    if (credential !== undefined && require('../vault').standalone(this.config)) {
+      if (_redirectDepth !== 0) return { error: 'Vault redirects are disabled' };
+      return require('./vault-fetch').fetchCredential(this, _execContext.getStore(), input);
+    }
+    if (input.bodyFile !== undefined || input.fileFields !== undefined || input.saveTo !== undefined) {
+      return { error: 'bodyFile, fileFields, and saveTo are only supported with standalone vault credential requests' };
+    }
     if (credential && _redirectDepth === 0) {
       return this._vaultProxyFetch({ url, credential, method, body: reqBody, headers: extraHeaders, maxLength });
     }
@@ -8571,8 +8608,9 @@ Be specific — cite facts, dates, and patterns. If the answer involves reasonin
       }
     }
     const overrideModels = effectiveOverride?.config?.models || effectiveOverride?.models || null;
-    const effectiveModel = overrideModels?.normal || overrideModels?.casual || this.config.model;
-    const effectiveLearnerModel = overrideModels?.learner || overrideModels?.casual || overrideModels?.normal || this.config.learnerModel;
+    const { firstNonSubscriptionModel } = require('../providers/profiles');
+    const effectiveModel = firstNonSubscriptionModel([overrideModels?.normal, overrideModels?.casual, this.config.model]);
+    const effectiveLearnerModel = firstNonSubscriptionModel([overrideModels?.learner, overrideModels?.casual, overrideModels?.normal, this.config.learnerModel]);
 
     return {
       uptime: Math.floor(process.uptime()),
@@ -8827,17 +8865,82 @@ Be specific — cite facts, dates, and patterns. If the answer involves reasonin
     } catch { return 0; }
   }
 
-  _modelForTier(tier, ctx = {}) {
+  /**
+   * The model a delegated sub-agent runs on. A sub-agent runs outside this
+   * turn's interactive authorization, so it may never resolve a reserved
+   * chatgpt-sub model — the first non-subscription candidate of its chain is
+   * used, or the delegation fails loudly.
+   */
+  _subagentModel(model, ctx = {}) {
+    const overrideModels = ctx?.modelRoutingOverride?.config?.models
+      || ctx?.modelRoutingOverride?.models
+      || this._currentModelRoutingOverride?.config?.models
+      || null;
+    const { firstNonSubscriptionModel, noNonSubscriptionModelError } = require('../providers/profiles');
+    const subModel = firstNonSubscriptionModel([
+      model,
+      overrideModels?.subagent,
+      overrideModels?.normal,
+      this.config?.subagentModel,
+      this.config?.normalModel,
+      this.config?.model,
+    ]);
+    if (!subModel) throw noNonSubscriptionModelError('a delegated sub-agent');
+    return subModel;
+  }
+
+  /** What the settings / profile routing currently resolve for a tier (raw). */
+  _rawModelForTier(tier, ctx = {}) {
     const key = String(tier || '').replace(/^models\./, '');
     const overrideModels = ctx?.modelRoutingOverride?.config?.models || ctx?.modelRoutingOverride?.models || null;
     const override = overrideModels?.[key] || overrideModels?.[`models.${key}`] || null;
     if (override) return override;
     try {
-      const routed = this._settingsModule().modelForTier?.(key, ctx);
+      const routed = this._settingsModule().modelForTier?.(key, { ...ctx, allowSubscription: true });
       if (routed) return routed;
     } catch { /* settings may be unavailable in narrow test harnesses */ }
     const legacyKey = `${key}Model`;
     return this.config?.[legacyKey] || null;
+  }
+
+  /**
+   * A tool-internal model call carries no interactive authorization of its
+   * own, so it may never resolve a reserved chatgpt-sub model: the first
+   * non-subscription candidate of the tier chain is used instead.
+   */
+  _modelForTier(tier, ctx = {}) {
+    const key = String(tier || '').replace(/^models\./, '');
+    const { firstNonSubscriptionModel } = require('../providers/profiles');
+    const model = firstNonSubscriptionModel([
+      this._rawModelForTier(key, ctx),
+      this.config?.[`${key}Model`],
+      this.config?.model,
+    ]);
+    if (!model && this._rawModelForTier(key, ctx)) {
+      const { noNonSubscriptionModelError } = require('../providers/profiles');
+      throw noNonSubscriptionModelError(`the '${key}' tier`);
+    }
+    return model;
+  }
+
+  /**
+   * True when the turn that called this tool may use the private chatgpt-sub
+   * model. A tool that would make its own operator-paid model call (the
+   * planner advisor) must refuse on such a turn: that call carries no
+   * interactive authorization of its own.
+   */
+  _subscriptionTurnActive(ctx = {}) {
+    const key = ctx?.sessionKey || this._ctxSessionKey?.() || null;
+    const gate = ctx?.subscriptionGate
+      || (key ? this._sessionContexts?.get(key)?.subscriptionGate : null)
+      || null;
+    if (!gate) return false;
+    try {
+      const { isReservedChatgptSubModel } = require('../providers/profiles');
+      return ['casual', 'normal', 'planner'].some(tier => isReservedChatgptSubModel(this._rawModelForTier(tier, ctx)));
+    } catch {
+      return false;
+    }
   }
 
   _broadcastPlannerAdvisorToolStatus(ctx = {}, payload = {}) {
@@ -8889,14 +8992,31 @@ Be specific — cite facts, dates, and patterns. If the answer involves reasonin
         blocked: true,
       };
     }
+    // A turn running on the private chatgpt-sub model must never trigger a
+    // planner call from here: the advisor's client call has no interactive
+    // authorization of its own. Same guard the loop applies to its own advisor
+    // calls — refuse before any client is touched.
+    if (this._subscriptionTurnActive(ctx)) {
+      this.log?.info?.(`[planner-advisor] request_planner_advice refused for ${ctx.sessionKey || '(unknown session)'}: this turn runs on a ChatGPT subscription model`);
+      return {
+        ok: false,
+        skipped: true,
+        blocked: true,
+        reason: 'subscription_turn',
+        error: 'Planner advice is unavailable while this turn runs on a ChatGPT subscription model. Continue from the evidence you already have.',
+      };
+    }
     if (!this.llmClient?.messages?.create) {
       return { error: 'Planner model client is unavailable.', blocked: true };
     }
 
     const overrideModels = ctx.modelRoutingOverride?.config?.models || ctx.modelRoutingOverride?.models || null;
     const profilePlannerOverride = overrideModels?.planner || overrideModels?.['models.planner'] || null;
+    // A tool-internal planner call carries no interactive authorization, so a
+    // reserved chatgpt-sub model is never eligible here.
+    const { firstNonSubscriptionModel } = require('../providers/profiles');
     const plannerModel = authProfile !== 'personal'
-      ? profilePlannerOverride
+      ? firstNonSubscriptionModel([profilePlannerOverride])
       : this._modelForTier('planner', { ...ctx, strict: true });
     if (!plannerModel) {
       return {
@@ -9171,11 +9291,12 @@ Be specific — cite facts, dates, and patterns. If the answer involves reasonin
   // ── Web Server ──────────────────────────────────────────────────────
 
   async _envManageTool({ action, key, value }) {
-	    // Vault actions: route through manager. Raw vault reads are intentionally
-	    // not exposed to the agent; use provider plugins or credential proxying.
-	    if (action === 'vault_list') {
-	      return this._vaultEnvAction(action, key);
-	    }
+    if (action === 'vault_list') {
+      if (require('../vault').standalone(this.config)) {
+        return require('./vault-fetch').listCredentials(this, _execContext.getStore());
+      }
+      return this._vaultEnvAction(action, key);
+    }
 	    if (action === 'get_raw' || action === 'vault_get') {
 	      return { error: 'Raw secret retrieval is disabled. Use server-side credential routing or provider plugins instead.' };
 	    }
@@ -9329,11 +9450,16 @@ Be specific — cite facts, dates, and patterns. If the answer involves reasonin
     const _mCtx = this._ctx?.() || {};
     const _mProfile = _mCtx.authProfile || this._currentAuthProfile || 'personal';
     const _mOverrideModels = _mCtx.modelRoutingOverride?.config?.models || _mCtx.modelRoutingOverride?.models || null;
-    const configuredModel = kind === 'image'
-      ? (_mOverrideModels?.imageVlm || this.config.imageVlmModel)
-      : kind === 'video'
-        ? (_mOverrideModels?.videoVlm || this.config.videoVlmModel)
-        : (_mOverrideModels?.audioVlm || this.config.audioVlmModel);
+    // Media analysis is a tool-internal call with no interactive authorization:
+    // it may never resolve a reserved chatgpt-sub model.
+    const { firstNonSubscriptionModel: _firstNonSubMedia } = require('../providers/profiles');
+    const configuredModel = _firstNonSubMedia([
+      kind === 'image'
+        ? (_mOverrideModels?.imageVlm || this.config.imageVlmModel)
+        : kind === 'video'
+          ? (_mOverrideModels?.videoVlm || this.config.videoVlmModel)
+          : (_mOverrideModels?.audioVlm || this.config.audioVlmModel),
+    ]);
     if (!configuredModel) {
       const envName = kind === 'image'
         ? 'SPORE_IMAGE_VLM_MODEL'

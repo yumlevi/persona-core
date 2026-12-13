@@ -26,6 +26,16 @@ const {
   configForProfile,
   resolveProfileModelRouting,
   mergeModelRoutingOverrides,
+  CHATGPT_SUB_TIERS,
+  CHATGPT_SUB_UNAVAILABLE_MESSAGE,
+  getChatgptSubUser,
+  isChatgptSubSessionKey,
+  isReservedChatgptSubModel,
+  withoutSubscriptionModels,
+  firstNonSubscriptionModel,
+  noNonSubscriptionModelError,
+  resolveSubscriptionGate,
+  authorizeSubscriptionModel,
 } = require('../providers/profiles');
 const { resolveDefaultMemoryEnvelope, mergeMemoryEnvelope } = require('../graph/scopes');
 const { WorkflowManager } = require('./workflows');
@@ -57,6 +67,12 @@ const DEFAULT_CONTEXT_WINDOW      = 200000;
 // Length consumed tool results are cut to once the context needs trimming
 // (see _flushDeferredHistory). Until then they stay as the model saw them.
 const DEFERRED_TOOL_RESULT_CHARS = 600;
+
+// Tiers a chatgpt-sub model may ever be routed from (Settings → Models and the
+// Work profile routing presets). The subagent/learner/recall tiers are
+// deliberately excluded: that work runs outside this turn's interactive
+// authorization, so it must keep using the operator's own models.
+const SUBSCRIPTION_TIERS = CHATGPT_SUB_TIERS;
 
 // Pre-turn compaction shrinks history to this share of the soft budget, so
 // one compaction buys many turns before the next one is due.
@@ -165,6 +181,18 @@ class AgentLoop {
    * Initialize the Anthropic client
    */
   init() {
+    // A private route can initialize the dispatcher without becoming a global default.
+    let privateRoute = isReservedChatgptSubModel(this.config.model);
+    if (!this.config.model) {
+      try {
+        privateRoute = this._routedTierModels().some(isReservedChatgptSubModel) ||
+          Object.values(resolveProfileModelRouting('work')?.config?.models || {}).some(isReservedChatgptSubModel);
+      } catch { /* no settings store */ }
+    }
+    if (privateRoute) {
+      if (!this.client) this.client = new MultiProvider(this.config);
+      return true;
+    }
     if (!this.config.model) {
       this.log.warn('No model configured — agent AI is disabled. Set up a provider in the Manager, create a new agent, and restart.');
       return false;
@@ -1084,6 +1112,28 @@ class AgentLoop {
       }
     }
 
+    // Turn gate for the private chatgpt-sub subscription. Computed here from
+    // server-trusted turn fields — never from a client message field — and
+    // stamped on THIS turn's opts only, so no other turn (a background wakeup,
+    // a task result, another user, a sub-agent) can inherit it. Which model may
+    // actually be sent is decided at call time from the turn's settings/profile
+    // routing and the operator allowlist.
+    const chatgptSubUser = getChatgptSubUser(this.config);
+    if (chatgptSubUser && opts.interactive === true && opts.platform === 'web' && opts.trigger === 'dm' &&
+        opts.userId === chatgptSubUser && isChatgptSubSessionKey(sessionKey, chatgptSubUser) &&
+        (sessionKey === `dm:${chatgptSubUser}` ? opts.channelId === 'web:control-panel' : opts.channelId === `web:chat:${sessionKey.slice(`webchat:${chatgptSubUser}:`.length)}`) &&
+        resolvedProfile === 'personal' && this.sessions.db && !this.sessions.db.prepare('SELECT 1 FROM sessions WHERE key = ?').get(sessionKey)) {
+      this.sessions.ensureSession?.(sessionKey);
+    }
+    const subscriptionGate = resolveSubscriptionGate(this.sessions, {
+      userId: opts.userId,
+      platform: opts.platform,
+      sessionKey,
+      authProfile: resolvedProfile,
+      interactive: opts.interactive === true,
+      trigger: opts.trigger,
+      config: this.config,
+    });
     const ultraReply = this._handleUltraCommand(sessionKey, opts);
     if (ultraReply) return ultraReply;
 
@@ -1097,6 +1147,12 @@ class AgentLoop {
     }
 
     this.activeRuns.add(sessionKey);
+    if (subscriptionGate) {
+      opts._subscriptionGate = subscriptionGate;
+      this.log.info(`[chatgpt-sub] ${sessionKey} may use the subscription on this turn (${subscriptionGate.authProfile})`);
+    } else {
+      delete opts._subscriptionGate;
+    }
     this._idleCompactReset(sessionKey);
 
     const ac = new AbortController();
@@ -1159,6 +1215,10 @@ class AgentLoop {
       allowedTools: Array.isArray(opts.allowedTools) ? opts.allowedTools : null,
       isDm: opts.isDm !== false,
       sessionKey,
+      // Tool handlers that would make their own (paid) model call — e.g.
+      // request_planner_advice — must be able to see that this turn carries a
+      // chatgpt-sub gate and refuse.
+      subscriptionGate: subscriptionGate || null,
     });
 
     try {
@@ -1169,6 +1229,9 @@ class AgentLoop {
       }
       if (forceReleaseTimer) clearTimeout(forceReleaseTimer);
       this.activeRuns.delete(sessionKey);
+      // The gate lives on this turn's opts only; drop the stamp so an opts
+      // object reused by a later (e.g. background) turn can never inherit it.
+      if (opts._subscriptionGate === subscriptionGate) delete opts._subscriptionGate;
       this._idleCompactArm(sessionKey);
       if (this.tools?._pendingSelfRestart) void this.tools._flushSelfRestart(sessionKey);
       this._activeAbortControllers.delete(sessionKey);
@@ -1311,6 +1374,7 @@ class AgentLoop {
       modelRoutingOverride: opts.modelRoutingOverride || null,
       authProfile: opts.authProfile || 'personal',
       abortSignal: opts._abortSignal || null,
+      subscriptionGate: opts._subscriptionGate || null,
     });
 
     // Also set the legacy globals (for tools that haven't been updated to use _sessionContexts).
@@ -1925,6 +1989,25 @@ class AgentLoop {
     if (forcedToolName) {
       this.log.info(`[agent] Explicit tool intent detected — forcing first turn to use ${forcedToolName}`);
     }
+    // A chatgpt-sub turn cannot carry a forced tool_choice (the provider
+    // rejects it), and the forced-tool retry/failure machinery below would turn
+    // "the model answered in prose" into a dead turn. Drop the force here and
+    // tell the user; _callLLMOnce refuses to force on such a turn as well.
+    if (forcedToolName && this._isSubscriptionTurn(activeModel, opts)) {
+      const skippedTool = forcedToolName;
+      this.log.info(`[agent] Not forcing ${skippedTool}: the chat is pinned to a subscription model`);
+      forcedToolName = null;
+      if (typeof opts.onStatus === 'function') {
+        try {
+          opts.onStatus({
+            type: 'forced_tool_skipped',
+            tool: skippedTool,
+            reason: 'subscription_turn',
+            detail: `${skippedTool} could not be forced on this chat's pinned subscription model; the model picks its own tools.`,
+          });
+        } catch { /* best-effort UI callback */ }
+      }
+    }
     if (scopedToolNames?.length) {
       chatTools = this._toolDefinitionsByName(scopedToolNames, opts) || [];
       this.log.info(`[tools] Scoped schemas for ${sessionKey}: ${chatTools.map(t => t.name).join(', ') || '(none)'} (${chatTools.length} schemas)`);
@@ -2100,12 +2183,28 @@ class AgentLoop {
           || opts?.modelRoutingOverride?.models?.planner
           || opts?.modelRoutingOverride?.models?.['models.planner']
           || null;
-        const plannerModel = authProfileForPlanner !== 'personal'
-          ? profilePlannerOverride
-          : (this._modelForTier('planner', { ...opts, strict: true }) || this.config.plannerModel || null);
         const activeModelForAdvisor = activeModel || this.config.model || null;
+        // The advisor's own client call carries no interactive authorization,
+        // so its model is resolved with the subscription denied outright. A
+        // planner tier that resolves to nothing else simply skips the advisor.
+        let plannerModel = null;
         try {
-          const advisor = await this.plannerAdvisor.advise({
+          plannerModel = this._sanitizeModel(
+            authProfileForPlanner !== 'personal'
+              ? profilePlannerOverride
+              : (this._modelForTier('planner', { ...opts, strict: true, denySubscription: true }) || this.config.plannerModel || null),
+            { ...opts, denySubscription: true },
+            'the planner advisor'
+          );
+        } catch (e) {
+          this.log.warn(`[planner-advisor] ${e.message}`);
+        }
+        try {
+          // A chatgpt-sub turn skips the advisor rather than routing advice
+          // through a client call that carries no interactive authorization.
+          const advisor = this._isSubscriptionTurn(activeModel, opts)
+            ? { skipped: true, reason: 'subscription_turn' }
+            : await this.plannerAdvisor.advise({
             sessionKey,
             opts,
             client: this.client,
@@ -2274,6 +2373,9 @@ class AgentLoop {
           projectContext: opts.projectContext,
           forceToolName: forceToolNameForIteration,
           abortSignal,
+          // This turn's chatgpt-sub gate, so the call can be authorized (and
+          // re-checked) at call time. Never inherited by another turn.
+          _subscriptionGate: opts._subscriptionGate || null,
         });
         forcedToolName = null;
 
@@ -2920,6 +3022,10 @@ class AgentLoop {
           projectContext: opts.projectContext,
           tools: [],
           route: 'forced-final-response',
+          // A turn that started on an authorized chatgpt-sub model stays on it;
+          // any other turn keeps resolving the operator's models.
+          model: isReservedChatgptSubModel(activeModel) ? activeModel : undefined,
+          _subscriptionGate: opts._subscriptionGate || null,
         });
         if (finalResponse.usage) {
           totalUsage.input_tokens += finalResponse.usage.input_tokens;
@@ -2954,6 +3060,7 @@ class AgentLoop {
         sessionKey,
         totalUsage,
         toolLog,
+        model: isReservedChatgptSubModel(activeModel) ? activeModel : null,
       });
       if (responseRepair?.text) {
         finalText = responseRepair.text;
@@ -3905,6 +4012,9 @@ class AgentLoop {
       tokenState,
     } = ctx;
     if (!this.plannerAdvisor?.sporeCodeAggressiveEnabled?.(opts)) return null;
+    // No unauthorized advisor call on a chatgpt-sub turn.
+    if (this._isSubscriptionTurn(activeModel, opts)) return null;
+    if (this._isSubscriptionTurn(plannerModel, opts)) return null;
     if (!this._substantialToolWorkForPlannerReview(toolLog)) return null;
     if (!String(finalText || '').trim()) return null;
     if (!plannerModel) return null;
@@ -4532,6 +4642,7 @@ class AgentLoop {
     sessionKey,
     totalUsage,
     toolLog = [],
+    model = null,
   } = {}) {
     const evidence = this._toolLogEvidenceSummary(toolLog);
     const repairPrompt = [
@@ -4566,6 +4677,8 @@ class AgentLoop {
         projectContext: opts.projectContext,
         tools: [],
         route: 'response-repair',
+        model: model || undefined,
+        _subscriptionGate: opts._subscriptionGate || null,
       });
       if (response.usage && totalUsage) {
         totalUsage.input_tokens += response.usage.input_tokens || 0;
@@ -4781,20 +4894,123 @@ class AgentLoop {
    * delegate_task, not on routine tool use. Returns the (possibly updated)
    * activeModel; caller assigns the result back.
    */
-  _modelForTier(tier, opts = {}) {
+  /**
+   * The chatgpt-sub gate for THIS call's turn, or null.
+   *
+   * It is stamped on the turn's opts in processMessage from server-trusted
+   * fields and must be propagated explicitly by every internal call site, so a
+   * background turn, another user, a sub-agent or a tool-internal call can
+   * never inherit another turn's authorization.
+   */
+  _subscriptionGateFor(opts = {}) {
+    return opts?._subscriptionGate || null;
+  }
+
+  /** What this turn's settings / profile routing currently resolves for a tier. */
+  _rawTierModel(tier, opts = {}) {
     const key = String(tier || '').replace(/^models\./, '');
     const overrideModels = opts?.modelRoutingOverride?.config?.models || opts?.modelRoutingOverride?.models || null;
     const override = overrideModels?.[key] || overrideModels?.[`models.${key}`] || null;
     if (override) return override;
     const settings = require('../settings');
-    const routed = settings.modelForTier(key, opts);
+    if (overrideModels && !opts.strict && SUBSCRIPTION_TIERS.includes(key)) {
+      for (const fallback of settings.getDef(`models.${key}`)?.fallbackChain || []) {
+        const candidate = overrideModels[fallback.slice(7)] || overrideModels[fallback];
+        if (candidate) return candidate;
+      }
+    }
+    const routed = settings.modelForTier(key, { ...opts, allowSubscription: true });
     if (routed) return routed;
     const legacyKey = `${key}Model`;
     return this.config?.[legacyKey] || null;
   }
 
+  /**
+   * The models this turn's routing resolves for the only tiers a chatgpt-sub
+   * model may come from. Re-read on every check, so a settings change
+   * mid-turn revokes the turn.
+   */
+  _routedTierModels(opts = {}) {
+    return SUBSCRIPTION_TIERS
+      .map(tier => this._rawTierModel(tier, opts))
+      .filter(Boolean);
+  }
+
+  /** What a tier resolves to with the subscription denied (the substitution chain). */
+  _deniedTierModel(tier, opts = {}) {
+    const key = String(tier || '').replace(/^models\./, '');
+    try {
+      const settings = require('../settings');
+      const routed = settings.modelForTier(key, opts);
+      if (routed) return routed;
+    } catch { /* settings unavailable in narrow harnesses */ }
+    return this.config?.[`${key}Model`] || null;
+  }
+
+  /**
+   * The authorization context for sending `model` on this turn, or null.
+   * Re-checks the turn gate, the session's stored profile, the turn's routing
+   * and the operator allowlist on every call.
+   */
+  _authorizeSubscriptionModel(model, opts = {}) {
+    const gate = this._subscriptionGateFor(opts);
+    if (!gate) return null;
+    return authorizeSubscriptionModel(this.sessions, gate, model, {
+      allowedModels: this.config?.chatgptSubAllowedModels || null,
+      routedModels: this._routedTierModels(gate.authProfile === 'work'
+        ? { ...opts, modelRoutingOverride: resolveProfileModelRouting('work') } : opts),
+      config: this.config,
+    });
+  }
+
+  /** True when this turn is running on an authorized chatgpt-sub model. */
+  _isSubscriptionTurn(model, opts = {}) {
+    if (!isReservedChatgptSubModel(model)) return false;
+    return !!this._authorizeSubscriptionModel(model, opts);
+  }
+
+  /**
+   * Make a model safe to send. An ordinary model passes through. A chatgpt-sub
+   * model is kept only when this turn is authorized for it; every other caller
+   * gets the first non-subscription model of the turn's tier fallback order,
+   * or a clear error when none is configured. Never falls through to the
+   * subscription.
+   */
+  _sanitizeModel(model, opts = {}, label = 'this turn') {
+    if (!isReservedChatgptSubModel(model)) return model;
+    if (!opts?.denySubscription && this._authorizeSubscriptionModel(model, opts)) return model;
+    const fallback = firstNonSubscriptionModel([
+      ...SUBSCRIPTION_TIERS.flatMap(tier => [this._rawTierModel(tier, opts), this._deniedTierModel(tier, opts)]),
+      this.config?.model,
+      ...(Array.isArray(this.config?.fallbackModels) ? this.config.fallbackModels : []),
+    ]);
+    if (!fallback) throw noNonSubscriptionModelError(label);
+    this.log.warn(`[chatgpt-sub] Substituting '${fallback}' for '${model}': ${label} may not use the private subscription.`);
+    return fallback;
+  }
+
+  /** The model this turn must use: as asked, unless that is an unauthorized subscription model. */
+  _turnModel(opts = {}) {
+    return this._sanitizeModel(opts.model || this.config.model, opts, 'this turn');
+  }
+
+  _modelForTier(tier, opts = {}) {
+    const key = String(tier || '').replace(/^models\./, '');
+    const raw = this._rawTierModel(key, opts);
+    if (!raw) return null;
+    if (!isReservedChatgptSubModel(raw)) return raw;
+    // Only the three subscription tiers may ever resolve a chatgpt-sub model:
+    // learner / recall / subagent / VLM work runs outside this turn's
+    // interactive authorization.
+    const tierOpts = SUBSCRIPTION_TIERS.includes(key) ? opts : { ...opts, denySubscription: true };
+    return this._sanitizeModel(raw, tierOpts, `the '${key}' tier`);
+  }
+
   _maybeEscalateModel(toolBlocks, activeModel, opts = {}) {
     if (!(toolBlocks.length > 0 && activeModel)) return activeModel;
+    // A turn that started on an authorized chatgpt-sub model stays on it: no
+    // tier escalation to another model.
+    if (this._isSubscriptionTurn(activeModel, opts)) return activeModel;
     const casualM = this._modelForTier('casual', opts);
     const normalM = this._modelForTier('normal', opts);
     if (activeModel === casualM && casualM !== normalM) {
@@ -6874,12 +7090,13 @@ class AgentLoop {
     return err;
   }
 
-  async _callNonStream(requestOpts, opts = {}) {
+  async _callNonStream(requestOpts, opts = {}, clientOpts = null) {
     const signal = opts.abortSignal;
     if (signal?.aborted) throw this._createAbortError();
 
+    const callOpts = clientOpts || (signal ? { signal } : undefined);
     const callPromise = Promise.resolve(
-      this.client.messages.create(requestOpts, signal ? { signal } : undefined)
+      this.client.messages.create(requestOpts, callOpts)
     );
 
     const response = signal
@@ -6920,7 +7137,9 @@ class AgentLoop {
     for (const fb of fallbacks) {
       if (fb && !list.includes(fb)) list.push(fb);
     }
-    return list;
+    // A cross-provider failover must never introduce a reserved subscription
+    // model: no candidate of an ordinary turn may use the private provider.
+    return withoutSubscriptionModels(list);
   }
 
   /**
@@ -7019,8 +7238,11 @@ class AgentLoop {
   }
 
   async _callLLMWithFailover(systemPrompt, messages, opts = {}) {
-    const primary = opts.model || this.config.model;
-    const candidates = this._modelCandidates(primary);
+    const primary = this._turnModel(opts);
+    // A chatgpt-sub turn never fails over: one model, or an error. Every other
+    // turn never sees a subscription model in its candidate list at all.
+    const subscription = this._isSubscriptionTurn(primary, opts);
+    const candidates = subscription ? [primary] : this._modelCandidates(primary);
     if (candidates.length <= 1) return this._callLLMOnce(systemPrompt, messages, opts);
 
     let streamedAny = false;
@@ -7088,7 +7310,7 @@ class AgentLoop {
         { type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } },
       ];
     }
-    const requestedModel = opts.model || this.config.model;
+    const requestedModel = this._turnModel(opts);
     const authProfile = (opts.authProfile ? normalizeProfile(opts.authProfile) : null)
       || (opts.sessionKey ? getSessionProfile(this.sessions, opts.sessionKey) : null)
       || 'personal';
@@ -7164,6 +7386,26 @@ class AgentLoop {
     const resolvedRequest = this.client?.resolveRequest?.(baseRequest)
       || { ...baseRequest, model: this.client?.resolveModel?.(baseRequest) || requestedModel };
     const model = resolvedRequest.model || requestedModel;
+    // Authorization is decided on the model this turn ASKED for, then enforced
+    // on the model that would actually be sent. A client that adapts the model
+    // away (modality swap, capability adapter) must never move a turn onto or
+    // off the private subscription behind the loop's back.
+    const subscriptionTurn = this._isSubscriptionTurn(requestedModel, opts)
+      ? this._authorizeSubscriptionModel(requestedModel, opts)
+      : null;
+    if (isReservedChatgptSubModel(requestedModel) && !subscriptionTurn) {
+      throw noNonSubscriptionModelError('this turn');
+    }
+    if (subscriptionTurn && model !== requestedModel) {
+      throw new Error(
+        `Refusing to run this turn on '${model}': this turn is authorized for '${requestedModel}' only.`
+      );
+    }
+    if (!subscriptionTurn && isReservedChatgptSubModel(model)) {
+      throw new Error(
+        `Refusing to send '${model}': this turn is not authorized to use the reserved 'chatgpt-sub/' prefix.`
+      );
+    }
     // Precedence: per-model override (modelLimits[<ref>].maxTokens) → global
     // config.maxTokens (if operator changed it from the MODEL_OUTPUT_TOKEN_FALLBACK
     // default) → model family heuristic.
@@ -7198,8 +7440,25 @@ class AgentLoop {
       this.log.warn(`[agent] Re-attached tools for forced ${forceToolName} call after provider capability adapter stripped them`);
     }
     if (forceToolName) {
-      requestOpts.tool_choice = { type: 'tool', name: forceToolName };
-      this.log.info(`[agent] Tool choice forced: ${forceToolName}`);
+      if (subscriptionTurn) {
+        // The chatgpt-sub provider rejects a forced tool_choice outright, which
+        // would kill every forced-tool turn of a subscription chat. Never force
+        // on such a turn; say so instead of failing or dropping it silently.
+        this.log.info(`[agent] Not forcing ${forceToolName}: this turn runs on ${subscriptionTurn.model}`);
+        if (typeof opts.onStatus === 'function') {
+          try {
+            opts.onStatus({
+              type: 'forced_tool_skipped',
+              tool: forceToolName,
+              reason: 'subscription_turn',
+              detail: `${forceToolName} could not be forced on this turn's ChatGPT subscription model; the model picks its own tools.`,
+            });
+          } catch { /* best-effort UI callback */ }
+        }
+      } else {
+        requestOpts.tool_choice = { type: 'tool', name: forceToolName };
+        this.log.info(`[agent] Tool choice forced: ${forceToolName}`);
+      }
     }
     // Default reasoning effort — each provider plugin declares
     // getDefaultReasoningEffort(model, hostConfig) and knows which
@@ -7235,6 +7494,18 @@ class AgentLoop {
     const signal = opts.abortSignal;
     const useToolTurnNonStream = this._shouldUseNonStreamToolTurn(requestOpts);
 
+    // Per-call options for the provider. A chatgpt-sub turn carries a live
+    // authorization callback that re-checks the turn gate, the session's stored
+    // profile, this turn's settings routing and the operator allowlist on every
+    // call (including client-cache hits); it is never cached and never built
+    // from the request body.
+    const clientOpts = {};
+    if (signal) clientOpts.signal = signal;
+    if (subscriptionTurn) {
+      clientOpts.authorizeInteractive = () => this._authorizeSubscriptionModel(model, opts);
+    }
+    const callOpts = Object.keys(clientOpts).length > 0 ? clientOpts : undefined;
+
     if (useToolTurnNonStream) {
       const fallbackStart = Date.now();
       this.log.info(`[stream] ${model} — tool turn using non-stream request`);
@@ -7242,7 +7513,12 @@ class AgentLoop {
         try { opts.onStatus({ type: 'mode', mode: 'non_stream_tool_turn', model, reason: 'tool_turn' }); } catch { /* silent: best-effort UI callback */ }
       }
 
-      const response = await this._callNonStream(requestOpts, opts);
+      let response;
+      try {
+        response = await this._callNonStream(requestOpts, opts, callOpts);
+      } catch (e) {
+        throw this._providerCallError(e, model);
+      }
       const elapsedMs = Date.now() - fallbackStart;
       const content = Array.isArray(response?.content) ? response.content : [];
       const responseText = content.filter(b => b.type === 'text').map(b => b.text || '').join('');
@@ -7266,7 +7542,12 @@ class AgentLoop {
 
     // Always stream — Anthropic API requires it for long-running requests.
     // Callbacks are optional; when absent we still stream but discard events.
-    const stream = this.client.messages.stream(requestOpts);
+    let stream;
+    try {
+      stream = this.client.messages.stream(requestOpts, callOpts);
+    } catch (e) {
+      throw this._providerCallError(e, model);
+    }
     if (signal) {
       const onAbort = () => { try { stream.abort(); } catch { /* silent: best-effort terminate */ } };
       signal.addEventListener('abort', onAbort, { once: true });
@@ -7347,9 +7628,29 @@ class AgentLoop {
 
     try {
       return await stream.finalMessage();
+    } catch (e) {
+      throw this._providerCallError(e, model);
     } finally {
       clearInterval(heartbeat);
     }
+  }
+
+  /**
+   * When the private subscription cannot serve a turn (not signed in,
+   * unauthorized, provider 'forbidden'), surface a short actionable message
+   * instead of a raw provider code. Every other error passes through.
+   */
+  _providerCallError(e, model) {
+    if (!isReservedChatgptSubModel(model)) return e;
+    const code = String(e?.code || '').toLowerCase();
+    const message = String(e?.message || '');
+    const authFailure = code === 'forbidden' || code === 'unauthorized'
+      || /sign[- ]?in|not signed|unauthoriz|forbidden|interactive authorization/i.test(message);
+    if (!authFailure) return e;
+    const err = new Error(CHATGPT_SUB_UNAVAILABLE_MESSAGE);
+    err.code = 'chatgpt_sub_unavailable';
+    err.cause = e;
+    return err;
   }
 
   /**

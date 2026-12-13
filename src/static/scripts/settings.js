@@ -1975,6 +1975,7 @@ async function _hidePluginUiIfMissing() {
 const SETTINGS_TABS = [
   { id: 'profile',      label: 'Profile',       forAll: true  },
   { id: 'providers',    label: 'Models',        forAll: false },
+  { id: 'credentials',  label: 'Credentials',   forAll: false },
   { id: 'agent',        label: 'Agent',         forAll: false },
   { id: 'graph-memory', label: 'Graph & Memory', forAll: false },
   { id: 'backups',      label: 'Backups & Portability', forAll: false },

@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="styles/onboarding.css?v=260512-light-controls">
 <link rel="stylesheet" href="styles/layout.css?v=260504-chatfloat">
 <link rel="stylesheet" href="styles/panes.css?v=260512-logtail">
-<link rel="stylesheet" href="styles/settings.css?v=260517-scale-fix">
+<link rel="stylesheet" href="styles/settings.css?v=261212-credentials">
 <link rel="stylesheet" href="styles/chat.css?v=260504-chatstatus">
 <link rel="stylesheet" href="styles/graph.css?v=260507-label-settle">
 <link rel="stylesheet" href="styles/misc.css?v=260505-docklayer">
@@ -107,7 +107,7 @@
       <div class="m-placeholder-emoji">⚙</div>
       <h2>Settings is being built</h2>
       <p>Mobile-native settings (profile, models, plugins, voice, theme) as a drilldown lands in N3. The desktop modal isn't usable on phone — opening it here would just be the cramped desktop modal.</p>
-      <a href="../graph" class="m-cta-link">Open settings in desktop view</a>
+      <a href="./graph" class="m-cta-link">Open settings in desktop view</a>
     </div>
   </section>
 </main>
@@ -857,10 +857,11 @@
 
 <!-- Settings — loaded BEFORE panels so the openSettingsPanel wrap in panels.js
      can find the original at top-level evaluation time. -->
-<script defer src="scripts/settings.js?v=261209-graph-vis"></script>
+<script defer src="scripts/settings.js?v=261212-credentials"></script>
+<script defer src="scripts/settings-credentials.js?v=261213-any-origin"></script>
 
 <!-- Effects + helpers (getColor, toast, orb mark, type system runtime) -->
-<script defer src="scripts/effects.js?v=261206-orb1"></script>
+<script defer src="scripts/effects.js?v=261213-perf1"></script>
 
 <!-- Alternate views: list + type map -->
 <script defer src="scripts/extras.js?v=260517-scale-fix"></script>
@@ -873,8 +874,8 @@
 <script defer src="scripts/right-panel.js?v=260512-logtail"></script>
 <script defer src="scripts/voice.js?v=261207-persona1"></script>
 <script defer src="scripts/onboarding.js?v=261207-persona1"></script>
-<script defer src="scripts/graph.js?v=261207-persona1"></script>
-<script defer src="scripts/chat.js?v=261207-sync1"></script>
+<script defer src="scripts/graph.js?v=261213-perf1"></script>
+<script defer src="scripts/chat.js?v=261213-perf1"></script>
 <script defer src="scripts/panels.js?v=261207-persona1"></script>
 
 <!-- Boot IIFE — MUST load LAST so every dependency is in scope -->
@@ -952,6 +953,7 @@ build/
       <div class="settings-panes" id="settings-panes">
         <div class="settings-tab-pane" data-tab="profile"></div>
         <div class="settings-tab-pane" data-tab="providers"></div>
+        <div class="settings-tab-pane" data-tab="credentials"></div>
         <div class="settings-tab-pane" data-tab="agent"></div>
         <div class="settings-tab-pane" data-tab="graph-memory"></div>
         <div class="settings-tab-pane" data-tab="backups"></div>

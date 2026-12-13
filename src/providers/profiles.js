@@ -661,6 +661,191 @@ function missingCredentialError(providerLabel, config, envHint) {
   return `${providerLabel} provider: no API key (${envHint})`;
 }
 
+// ── Private ChatGPT-subscription models (chatgpt-sub) ───────────────────────
+//
+// A chatgpt-sub model is an ordinary Settings model string (`models.normal =
+// 'chatgpt-sub/<slug>'`, a Work profile routing preset, …). Nothing here grants
+// access by itself: a turn may send such a model only when the turn gate, the
+// settings/profile routing of that turn and the operator allowlist all agree,
+// and every check is re-run at call time and fails closed (null) on any error.
+
+const CHATGPT_SUB_PREFIX = 'chatgpt-sub';
+const CHATGPT_SUB_USER_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
+// Same shape the codex-sub plugin accepts on the wire.
+const CHATGPT_SUB_MODEL_RE = /^chatgpt-sub\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const CHATGPT_SUB_SESSION_ID_RE = /^[a-z0-9][a-z0-9-]{5,39}$/;
+/** The only settings tiers a subscription model may ever be routed from. */
+const CHATGPT_SUB_TIERS = Object.freeze(['casual', 'normal', 'planner']);
+
+/** Shown instead of a raw provider code when the subscription cannot serve a turn. */
+const CHATGPT_SUB_UNAVAILABLE_MESSAGE =
+  'ChatGPT sign-in is required (Settings → Providers → ChatGPT), or pick another model in Settings → Models.';
+
+/**
+ * Resolve the single creator username authorized to use the private
+ * chatgpt-sub subscription. Fails closed (null) when unset or invalid.
+ */
+function getChatgptSubUser(config = null) {
+  let raw = config && typeof config === 'object' && 'chatgptSubUser' in config
+    ? config.chatgptSubUser
+    : undefined;
+  if (raw === undefined) {
+    const envRaw = process.env.PERSONA_CHATGPT_SUB_USER || process.env.SPORE_CHATGPT_SUB_USER;
+    if (envRaw !== undefined && envRaw !== '') {
+      raw = envRaw;
+    } else {
+      try {
+        raw = require('../config').loadConfig()?.chatgptSubUser;
+      } catch {
+        raw = null;
+      }
+    }
+  }
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return CHATGPT_SUB_USER_RE.test(trimmed) ? trimmed : null;
+}
+
+/** Whether a model string belongs to the reserved chatgpt-sub prefix. */
+function isChatgptSubModel(model) {
+  return CHATGPT_SUB_MODEL_RE.test(String(model || ''));
+}
+
+/**
+ * Loose reserved-prefix detection: trims and case-folds the prefix, exactly
+ * like providers/index.js `reservedPrefixOf`, so an odd string such as
+ * ' CHATGPT-SUB/gpt-5' is treated as a subscription model (and therefore
+ * substituted or refused) instead of falling through to a paid provider.
+ */
+function isReservedChatgptSubModel(model) {
+  const raw = String(model || '').trim();
+  const slash = raw.indexOf('/');
+  if (slash <= 0) return false;
+  return raw.slice(0, slash).trim().toLowerCase() === CHATGPT_SUB_PREFIX;
+}
+
+/**
+ * Validate a requested chatgpt-sub model id. Returns the canonical string or
+ * null. `allowedModels` is an optional operator allowlist (host config
+ * `chatgptSubAllowedModels`); when present and non-empty the model must be in it.
+ */
+function normalizeChatgptSubModel(raw, { allowedModels = null } = {}) {
+  const value = String(raw || '').trim();
+  if (!isChatgptSubModel(value)) return null;
+  if (Array.isArray(allowedModels) && allowedModels.length > 0) {
+    const allow = allowedModels.map(m => String(m || '').trim()).filter(Boolean);
+    if (!allow.includes(value)) return null;
+  }
+  return value;
+}
+
+/** Session keys the private subscription may ever be used from. */
+function isChatgptSubSessionKey(sessionKey, user = getChatgptSubUser()) {
+  if (!user || !CHATGPT_SUB_USER_RE.test(String(user))) return false;
+  const key = String(sessionKey || '');
+  if (key === `dm:${user}`) return true;
+  const prefix = `webchat:${user}:`;
+  return key.startsWith(prefix) && CHATGPT_SUB_SESSION_ID_RE.test(key.slice(prefix.length));
+}
+
+/**
+ * Drop every reserved chatgpt-sub model from a candidate chain (trimmed,
+ * de-duplicated). Call sites that may never use the subscription resolve their
+ * model through this.
+ */
+function withoutSubscriptionModels(candidates) {
+  const out = [];
+  for (const candidate of candidates || []) {
+    const value = typeof candidate === 'string' ? candidate.trim() : '';
+    if (!value || isReservedChatgptSubModel(value) || out.includes(value)) continue;
+    out.push(value);
+  }
+  return out;
+}
+
+/** The first candidate that is not a chatgpt-sub model, or null. */
+function firstNonSubscriptionModel(candidates) {
+  return withoutSubscriptionModels(candidates)[0] || null;
+}
+
+/**
+ * The error a call site raises when every configured candidate is a
+ * subscription model: it must fail loudly rather than fall through to the
+ * subscription or to an unconfigured default.
+ */
+function noNonSubscriptionModelError(label = 'this call') {
+  return new Error(
+    `No non-subscription model is configured for ${label}: every candidate uses the reserved `
+    + `'${CHATGPT_SUB_PREFIX}/' prefix, which this call may never use. ${CHATGPT_SUB_UNAVAILABLE_MESSAGE}`
+  );
+}
+
+/**
+ * The turn gate: may this turn ever send a chatgpt-sub model?
+ *
+ * `turn` must come from server-trusted turn fields (authenticated user id,
+ * platform, session key, resolved auth profile, trigger) plus the explicit
+ * foreground `interactive` flag the web gateway sets on a live chat submit.
+ * Returns the gate context, or null. It carries no model: which model may be
+ * sent is decided by the turn's settings/profile routing at call time.
+ */
+function resolveSubscriptionGate(sessions, turn = {}) {
+  try {
+    const allowedUser = getChatgptSubUser(turn.config || null);
+    if (!allowedUser) return null;
+    const key = String(turn.sessionKey || '');
+    if (turn.userId !== allowedUser) return null;
+    if (turn.platform !== 'web') return null;
+    if (turn.interactive !== true) return null;
+    if (turn.trigger !== 'dm') return null;
+    if (!isChatgptSubSessionKey(key, allowedUser)) return null;
+    const profile = normalizeProfile(turn.authProfile) || DEFAULT_PROFILE;
+    // Read the session's stored profile directly and fail closed: no session
+    // store, no row, or a row on another profile means no subscription.
+    if (!sessions?.db) return null;
+    const row = sessions.db.prepare('SELECT auth_profile FROM sessions WHERE key = ?').get(key);
+    if (!row) return null;
+    if ((normalizeProfile(row.auth_profile) || DEFAULT_PROFILE) !== profile) return null;
+    return {
+      userId: allowedUser,
+      platform: 'web',
+      interactive: true,
+      trigger: 'dm',
+      sessionKey: key,
+      authProfile: profile,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Authorize one concrete model for one gated turn. Re-run on every provider
+ * call (including client-cache hits), so a settings change, a profile change or
+ * a narrowed operator allowlist revokes the turn mid-flight.
+ *
+ * `routedModels` is what this turn's settings/profile routing currently
+ * resolves for the tiers casual, normal and planner; the model may only be sent
+ * when it is one of them. `allowedModels` is the operator allowlist (host
+ * config `chatgptSubAllowedModels`); empty means unrestricted.
+ *
+ * Returns the authorization context handed to the provider, or null.
+ */
+function authorizeSubscriptionModel(sessions, gate, model, { allowedModels = null, routedModels = null, config = null } = {}) {
+  try {
+    const ctx = resolveSubscriptionGate(sessions, config ? { ...gate, config } : gate);
+    if (!ctx) return null;
+    const normalized = normalizeChatgptSubModel(model, { allowedModels });
+    if (!normalized) return null;
+    const routed = Array.isArray(routedModels) ? routedModels : [];
+    const routedOk = routed.some(candidate => normalizeChatgptSubModel(candidate, { allowedModels }) === normalized);
+    if (!routedOk) return null;
+    return { ...ctx, model: normalized };
+  } catch {
+    return null;
+  }
+}
+
 // ── Session-level auth_profile persistence (sessions.db) ────────────────────
 
 function ensureSessionProfileColumn(db) {
@@ -731,4 +916,18 @@ module.exports = {
   getSessionProfile,
   setSessionProfile,
   clearProfileDraftFlag,
+  CHATGPT_SUB_PREFIX,
+  CHATGPT_SUB_MODEL_RE,
+  CHATGPT_SUB_TIERS,
+  CHATGPT_SUB_UNAVAILABLE_MESSAGE,
+  getChatgptSubUser,
+  isChatgptSubModel,
+  isReservedChatgptSubModel,
+  normalizeChatgptSubModel,
+  isChatgptSubSessionKey,
+  withoutSubscriptionModels,
+  firstNonSubscriptionModel,
+  noNonSubscriptionModelError,
+  resolveSubscriptionGate,
+  authorizeSubscriptionModel,
 };

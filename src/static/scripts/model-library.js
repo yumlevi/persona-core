@@ -28,6 +28,54 @@
   let _cache = null;
   let _loadInflight = null;
 
+  // In-memory-only overlay. A plugin can offer extra selectable entries
+  // (e.g. the models of a signed-in subscription) in EVERY model
+  // combobox without them ever entering the persistent library: they
+  // are never rendered in the library pane (so they get no
+  // edit/remove buttons) and are never POSTed to /api/models/library.
+  const _extra = [];
+  ML.__extra = _extra;
+  // Every combobox instance this module mounted, so refreshAll() can
+  // repaint them all regardless of which surface owns the slot.
+  const _mounted = new Set();
+
+  function _withExtra(source) {
+    const base = Array.isArray(source) ? source : [];
+    if (!_extra.length) return base;
+    const seen = new Set(base.map(e => `${e?.provider}/${e?.modelId}`));
+    const out = base.slice();
+    for (const e of _extra) {
+      const key = `${e.provider}/${e.modelId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(e);
+    }
+    return out;
+  }
+
+  function setExtraEntries(entries) {
+    _extra.length = 0;
+    for (const e of Array.isArray(entries) ? entries : []) {
+      if (!e || typeof e.provider !== 'string' || !e.provider) continue;
+      if (typeof e.modelId !== 'string' || !e.modelId) continue;
+      _extra.push({ ...e, enabled: e.enabled !== false });
+    }
+    refreshAll();
+    return _extra.slice();
+  }
+
+  function getExtraEntries() { return _extra.slice(); }
+
+  // Repaint every mounted model combobox (tier rows, Work profile,
+  // simple card, onboarding wizard) after the overlay changed.
+  function refreshAll() {
+    for (const combo of [..._mounted]) { try { combo?.refresh?.(); } catch { /* ignore */ } }
+    document.querySelectorAll('.settings-model-row').forEach(row => { try { row?._comboInstance?.refresh?.(); } catch { /* ignore */ } });
+    document.querySelectorAll('[data-ob-tier-combo], [data-wp-tier-combo], #lu-sm-model-slot, #wp-primary-model-slot')
+      .forEach(slot => { try { slot?._comboInstance?.refresh?.(); } catch { /* ignore */ } });
+    try { _refreshTierSurfaces(); } catch { /* ignore */ }
+  }
+
   // ── API helpers ────────────────────────────────────────────────────
 
   function _api() { return (typeof API !== 'undefined' && API) || ''; }
@@ -525,9 +573,9 @@
         return;
       }
       const { provider, modelId } = state.value;
-      const source = typeof state.getEntries === 'function'
+      const source = _withExtra(typeof state.getEntries === 'function'
         ? (state.getEntries() || [])
-        : (window.ModelLibrary?.__cache || []);
+        : (window.ModelLibrary?.__cache || []));
       const id = source.find(x => x.provider === provider && x.modelId === modelId);
       const label = id ? id.modelId : modelId;
       const sub = id?.contextWindow ? ` <span class="ml-combobox-meta">${_compactNumber(id.contextWindow)} ctx</span>` : '';
@@ -538,9 +586,9 @@
 
     function _suggestions() {
       const f = state.filter.trim().toLowerCase();
-      const source = typeof state.getEntries === 'function'
+      const source = _withExtra(typeof state.getEntries === 'function'
         ? (state.getEntries() || [])
-        : (window.ModelLibrary?.__cache || []);
+        : (window.ModelLibrary?.__cache || []));
       const lib = source.filter(e => e && e.enabled !== false);
       const filtered = lib.filter(e => {
         if (!f) return true;
@@ -718,11 +766,13 @@
 
     _renderValueDisplay();
 
-    return {
+    const instance = {
       setValue(v) { state.value = v; _renderValueDisplay(); },
       getValue() { return state.value; },
       refresh() { _renderValueDisplay(); if (state.open) _renderList(); },
     };
+    _mounted.add(instance);
+    return instance;
   }
 
   function _capsBadges(c) {
@@ -748,4 +798,7 @@
   ML.openEditModal = _openEditModal;
   ML.openDiscoverModal = _openDiscoverModal;
   ML.attachTierCombobox = attachTierCombobox;
+  ML.setExtraEntries = setExtraEntries;
+  ML.getExtraEntries = getExtraEntries;
+  ML.refreshAll = refreshAll;
 })();

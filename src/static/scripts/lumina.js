@@ -62,6 +62,7 @@
   // ── Icons ───────────────────────────────────────────────────────────────
   const svg = (paths, size = 15, sw = 1.7) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
   const IC = {
+    lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     rail: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -614,10 +615,18 @@
 
   // Keep composer send/stop visual states accurately synced with draft text, attachments, and busy state.
   const attachBox = $('chat-attachments');
+  let composerHasDraft = false;
+  let composerBusy = false;
+  let prismDirty = true;
+  let orbDirty = true;
+  let rafId = null;
   function syncComposerState() {
     const hasDraft = Boolean(input.value.trim()) || Boolean(attachBox && attachBox.children.length > 0);
     const stopVisible = stopBtn && stopBtn.style.display !== 'none';
     const busy = stopVisible || (typeof chatBusy !== 'undefined' && Boolean(chatBusy));
+    const stateChanged = hasDraft !== composerHasDraft || busy !== composerBusy;
+    composerHasDraft = hasDraft;
+    composerBusy = busy;
     row.classList.toggle('lu-has-draft', hasDraft);
     row.classList.toggle('lu-busy', busy);
     if (sendBtn) {
@@ -627,6 +636,10 @@
         : (busy && hasDraft ? 'Queue follow-up (Enter)' : (hasDraft ? 'Send message (Enter)' : 'Type a message to send'));
     }
     if (!busy && stopBtn) stopBtn.classList.remove('lu-stopping');
+    if (stateChanged) {
+      orbDirty = true;
+      if (typeof wakeRenderLoop === 'function') wakeRenderLoop();
+    }
   }
   input.addEventListener('input', syncComposerState);
   input.addEventListener('change', syncComposerState);
@@ -636,6 +649,8 @@
     stopBtn.addEventListener('click', () => {
       stopBtn.classList.add('lu-stopping');
       heroPulse = Math.max(heroPulse, 0.85);
+      orbDirty = true;
+      wakeRenderLoop();
     });
   }
   if (sendBtn) {
@@ -643,12 +658,20 @@
   }
   // Intercept send/clear events where input.value is mutated programmatically without firing input.
   sendBtn.addEventListener('click', () => {
-    if (!sendBtn.disabled && row.classList.contains('lu-has-draft')) heroPulse = Math.max(heroPulse, 1.0);
+    if (!sendBtn.disabled && row.classList.contains('lu-has-draft')) {
+      heroPulse = Math.max(heroPulse, 1.0);
+      orbDirty = true;
+      wakeRenderLoop();
+    }
     requestAnimationFrame(syncComposerState);
   });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
-      if (!sendBtn.disabled && row.classList.contains('lu-has-draft')) heroPulse = Math.max(heroPulse, 1.0);
+      if (!sendBtn.disabled && row.classList.contains('lu-has-draft')) {
+        heroPulse = Math.max(heroPulse, 1.0);
+        orbDirty = true;
+        wakeRenderLoop();
+      }
       requestAnimationFrame(syncComposerState);
     }
   });
@@ -678,33 +701,26 @@
   const w = { idle: 1, thinking: 0, tool: 0, generating: 0, learning: 0 };
   let curSpeed = STATE_META.idle.speed, curWave = STATE_META.idle.waveSpeed;
   let curIntensity = STATE_META.idle.intensity, curDispersion = STATE_META.idle.dispersion;
-  let phase = 1.4, wavePhase = 0, glowSig = '', learnTimer = null;
+  let phase = 1.4, wavePhase = 0, glowSig = '', lastGlowWriteAt = 0, learnTimer = null;
+  const GLOW_WRITE_INTERVAL_MS = 85; // ~12 Hz cap on :root CSS custom property writes
+  const PRISM_FRAME_MS = 1000 / 24;  // ~24 fps cap for prism & orb shaders
+  const ORB_IDLE_FRAME_MS = 1000 / 12; // gentler ~12 fps for tiny chrome orbs when idle
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  function setOptical(next) {
-    if (!STATE_META[next] || S.optical === next) return;
-    S.optical = next;
-    document.body.dataset.state = next;
-    if (learnTimer && next !== 'learning') { clearTimeout(learnTimer); learnTimer = null; }
-    renderStatus();
-  }
-  function turnEnded() {
-    setOptical('learning');
-    if (learnTimer) clearTimeout(learnTimer);
-    learnTimer = setTimeout(() => { learnTimer = null; if (S.optical === 'learning') setOptical('idle'); }, 2500);
-  }
-  function stepOptical(dt) {
+  function isOpticalSettled() {
+    for (const key of Object.keys(w)) {
+      const targetW = key === S.optical ? 1 : 0;
+      if (Math.abs(w[key] - targetW) > 0.004) return false;
+    }
     const target = STATE_META[S.optical];
-    const k = 1 - Math.exp(-dt * 2.2); // about a 1.2 s glide at any frame rate
-    for (const key of Object.keys(w)) w[key] += ((key === S.optical ? 1 : 0) - w[key]) * k;
-    curSpeed += (target.speed - curSpeed) * k;
-    curWave += (target.waveSpeed - curWave) * k;
-    curIntensity += (target.intensity - curIntensity) * k;
-    curDispersion += (target.dispersion - curDispersion) * k;
-    // Integrate the phases; never multiply elapsed time by speed, or a state change jumps.
-    const motion = reduceMotion.matches ? 0.15 : 1;
-    phase += dt * curSpeed * motion;
-    wavePhase += dt * curWave * motion;
+    return Math.abs(curSpeed - target.speed) <= 0.004
+      && Math.abs(curWave - target.waveSpeed) <= 0.004
+      && Math.abs(curIntensity - target.intensity) <= 0.004
+      && Math.abs(curDispersion - target.dispersion) <= 0.004;
+  }
+
+  function flushGlowVars(now, force = false) {
+    if (!force && (now - lastGlowWriteAt) < GLOW_WRITE_INTERVAL_MS) return;
     const blend = (ch) => {
       let r = 0, g = 0, b = 0;
       for (const st of Object.keys(GLOW)) { const p = GLOW[st][ch], x = w[st]; r += p[0] * x; g += p[1] * x; b += p[2] * x; }
@@ -714,15 +730,54 @@
     const sig = g1 + g2 + g3;
     if (sig !== glowSig) {
       glowSig = sig;
+      lastGlowWriteAt = now;
       const rs = document.documentElement.style;
       rs.setProperty('--glow-rgb', g1); rs.setProperty('--glow-rgb-2', g2); rs.setProperty('--glow-rgb-3', g3);
     }
   }
 
+  function setOptical(next) {
+    if (!STATE_META[next] || S.optical === next) return;
+    S.optical = next;
+    document.body.dataset.state = next;
+    if (learnTimer && next !== 'learning') { clearTimeout(learnTimer); learnTimer = null; }
+    prismDirty = true;
+    orbDirty = true;
+    renderStatus();
+    wakeRenderLoop();
+  }
+  function turnEnded() {
+    setOptical('learning');
+    if (learnTimer) clearTimeout(learnTimer);
+    learnTimer = setTimeout(() => { learnTimer = null; if (S.optical === 'learning') setOptical('idle'); }, 2500);
+  }
+  function stepOptical(dt, now) {
+    const target = STATE_META[S.optical];
+    const k = 1 - Math.exp(-dt * 2.2); // about a 1.2 s glide at any frame rate
+    for (const key of Object.keys(w)) {
+      const tw = key === S.optical ? 1 : 0;
+      w[key] += (tw - w[key]) * k;
+      if (Math.abs(tw - w[key]) < 0.001) w[key] = tw;
+    }
+    curSpeed += (target.speed - curSpeed) * k;
+    curWave += (target.waveSpeed - curWave) * k;
+    curIntensity += (target.intensity - curIntensity) * k;
+    curDispersion += (target.dispersion - curDispersion) * k;
+    if (Math.abs(target.speed - curSpeed) < 0.001) curSpeed = target.speed;
+    if (Math.abs(target.waveSpeed - curWave) < 0.001) curWave = target.waveSpeed;
+    if (Math.abs(target.intensity - curIntensity) < 0.001) curIntensity = target.intensity;
+    if (Math.abs(target.dispersion - curDispersion) < 0.001) curDispersion = target.dispersion;
+    // Integrate the phases; never multiply elapsed time by speed, or a state change jumps.
+    const motion = reduceMotion.matches ? 0.15 : 1;
+    phase += dt * curSpeed * motion;
+    wavePhase += dt * curWave * motion;
+    flushGlowVars(now, isOpticalSettled());
+  }
+
   // ── WebGL: prism backdrop + hero mark ───────────────────────────────────
   const VERT = 'attribute vec2 a_pos; void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }';
-  function program(canvas, frag, names) {
-    const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: true, preserveDrawingBuffer: true, powerPreference: 'low-power' });
+  function program(canvas, frag, names, { preserveDrawingBuffer = false } = {}) {
+    const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: true, preserveDrawingBuffer, powerPreference: 'low-power' });
     if (!gl || !frag) return null;
     const compile = (type, src) => {
       const sh = gl.createShader(type);
@@ -757,23 +812,27 @@
   const brandCtx = brandCanvas?.getContext('2d') || null;
   let workingCtx = null;
   const initPrism = () => {
-    try { P = program(prism, shaders.prism, PRISM_UNIFORMS); } catch (e) { console.warn('[lumina] prism unavailable', e); P = null; }
+    try { P = program(prism, shaders.prism, PRISM_UNIFORMS, { preserveDrawingBuffer: false }); } catch (e) { console.warn('[lumina] prism unavailable', e); P = null; }
     pLost = false;
+    prismDirty = true;
     prism.style.display = P ? '' : 'none';
   };
   const initHero = () => {
-    try { H = program(heroCanvas, shaders.logo, LOGO_UNIFORMS); } catch (e) { console.warn('[lumina] mark unavailable', e); H = null; }
+    // Hero canvas is blitted into 2D orb canvases (brand, working, send/stop) in the same frame,
+    // and can keep preserveDrawingBuffer: true only on this tiny (<= 156px) canvas so blits stay clean.
+    try { H = program(heroCanvas, shaders.logo, LOGO_UNIFORMS, { preserveDrawingBuffer: true }); } catch (e) { console.warn('[lumina] mark unavailable', e); H = null; }
     hLost = false;
+    orbDirty = true;
   };
   initPrism();
   initHero();
   if (prism) {
     prism.addEventListener('webglcontextlost', (e) => { e.preventDefault(); pLost = true; });
-    prism.addEventListener('webglcontextrestored', () => { initPrism(); });
+    prism.addEventListener('webglcontextrestored', () => { initPrism(); wakeRenderLoop(); });
   }
   if (heroCanvas) {
     heroCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); hLost = true; });
-    heroCanvas.addEventListener('webglcontextrestored', () => { initHero(); });
+    heroCanvas.addEventListener('webglcontextrestored', () => { initHero(); wakeRenderLoop(); });
   }
   if (!H) {
     $('lu-hero').innerHTML = markSvg(78);
@@ -784,12 +843,63 @@
     if (stWrap) stWrap.innerHTML = markSvg(22);
   }
 
+  // Cached layout dimensions updated by ResizeObserver (zero per-frame layout reads).
+  let cachedMainW = main.clientWidth || window.innerWidth || 1;
+  let cachedMainH = main.clientHeight || window.innerHeight || 1;
+  let cachedHeroW = heroCanvas?.clientWidth || 78;
+  let cachedBrandVisible = !document.body.classList.contains('lu-sidebar-collapsed');
+  if (typeof ResizeObserver === 'function') {
+    const dimObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const cr = entry.contentRect;
+        if (entry.target === main) {
+          const nw = Math.max(1, Math.round(cr.width));
+          const nh = Math.max(1, Math.round(cr.height));
+          if (nw !== cachedMainW || nh !== cachedMainH) {
+            cachedMainW = nw;
+            cachedMainH = nh;
+            prismDirty = true;
+            wakeRenderLoop();
+          }
+        } else if (entry.target === heroCanvas) {
+          const hw = Math.round(cr.width);
+          if (hw > 0 && hw !== cachedHeroW) {
+            cachedHeroW = hw;
+            orbDirty = true;
+            wakeRenderLoop();
+          }
+        } else if (entry.target === sidebar) {
+          const vis = cr.width > 8;
+          if (vis !== cachedBrandVisible) {
+            cachedBrandVisible = vis;
+            if (vis) { orbDirty = true; wakeRenderLoop(); }
+          }
+        }
+      }
+    });
+    dimObserver.observe(main);
+    if (heroCanvas) dimObserver.observe(heroCanvas);
+    if (sidebar) dimObserver.observe(sidebar);
+  } else {
+    window.addEventListener('resize', () => {
+      cachedMainW = Math.max(1, main.clientWidth || window.innerWidth);
+      cachedMainH = Math.max(1, main.clientHeight || window.innerHeight);
+      if (heroCanvas && heroCanvas.clientWidth > 0) cachedHeroW = heroCanvas.clientWidth;
+      cachedBrandVisible = !document.body.classList.contains('lu-sidebar-collapsed');
+      prismDirty = true;
+      orbDirty = true;
+      wakeRenderLoop();
+    }, { passive: true });
+  }
+
   const mouse = { x: 0.7, y: 0.6, tx: 0.7, ty: 0.6 };
   const hover = { x: 0, y: 0, tx: 0, ty: 0, amt: 0, tAmt: 0 };
   let heroRot = 0, heroPulse = 0, lastNow = performance.now();
+  let lastPrismRenderAt = 0, lastOrbRenderAt = 0;
   window.addEventListener('pointermove', (e) => {
     mouse.tx = e.clientX / Math.max(1, window.innerWidth);
     mouse.ty = 1 - e.clientY / Math.max(1, window.innerHeight);
+    if (S.view === 'home' || S.optical !== 'idle') wakeRenderLoop();
   }, { passive: true });
   const heroEl = $('lu-hero');
   heroEl.addEventListener('pointermove', (e) => {
@@ -797,11 +907,12 @@
     hover.tx = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
     hover.ty = -(((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1);
     hover.tAmt = 1;
+    wakeRenderLoop();
   });
-  heroEl.addEventListener('pointerleave', () => { hover.tx = 0; hover.ty = 0; hover.tAmt = 0; });
-  heroEl.addEventListener('click', () => { heroPulse = 1; });
+  heroEl.addEventListener('pointerleave', () => { hover.tx = 0; hover.ty = 0; hover.tAmt = 0; wakeRenderLoop(); });
+  heroEl.addEventListener('click', () => { heroPulse = 1; orbDirty = true; wakeRenderLoop(); });
   const brandBtn = $('lu-home-btn');
-  if (brandBtn) brandBtn.addEventListener('click', () => { heroPulse = Math.max(heroPulse, 0.85); });
+  if (brandBtn) brandBtn.addEventListener('click', () => { heroPulse = Math.max(heroPulse, 0.85); orbDirty = true; wakeRenderLoop(); });
 
   function blitOrbTo2d(ctx, src, cssPx) {
     if (!ctx || !src || !src.width || !src.height) return;
@@ -814,18 +925,48 @@
     ctx.drawImage(src, 0, 0, sz, sz);
   }
 
+  function isChatSettledIdle() {
+    return S.view !== 'home'
+      && S.optical === 'idle'
+      && isOpticalSettled()
+      && heroPulse < 0.01
+      && hover.amt < 0.005;
+  }
+
+  function shouldRunContinuousLoop() {
+    if (document.hidden) return false;
+    if (prismDirty || orbDirty) return true;
+    if (S.view === 'home') return true;
+    if (S.optical !== 'idle' || !isOpticalSettled()) return true;
+    if (heroPulse >= 0.01 || hover.amt >= 0.005) return true;
+    if (workingCtx && workingCtx.canvas.isConnected) return true;
+    return false;
+  }
+
+  function wakeRenderLoop() {
+    if (document.hidden || rafId != null) return;
+    lastNow = performance.now();
+    rafId = requestAnimationFrame(frame);
+  }
+
   function frame(now) {
-    requestAnimationFrame(frame);
+    rafId = null;
     if (document.hidden) { lastNow = now; return; }
     const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001));
     lastNow = now;
-    stepOptical(dt);
+    stepOptical(dt, now);
     mouse.x += (mouse.tx - mouse.x) * (1 - Math.exp(-dt * 2.5));
     mouse.y += (mouse.ty - mouse.y) * (1 - Math.exp(-dt * 2.5));
-    if (P && !pLost && !P.gl.isContextLost()) {
+
+    const settledIdle = isChatSettledIdle();
+    const prismActive = !settledIdle || prismDirty;
+    if (P && !pLost && !P.gl.isContextLost() && prismActive && (prismDirty || (now - lastPrismRenderAt) >= PRISM_FRAME_MS)) {
+      lastPrismRenderAt = now;
+      prismDirty = false;
       const { gl, u } = P;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const cw = Math.max(1, Math.round(main.clientWidth * dpr)), ch = Math.max(1, Math.round(main.clientHeight * dpr));
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+      const cw = Math.max(1, Math.round(cachedMainW * dpr));
+      const ch = Math.max(1, Math.round(cachedMainH * dpr));
       if (prism.width !== cw || prism.height !== ch) { prism.width = cw; prism.height = ch; gl.viewport(0, 0, cw, ch); }
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(u.u_res, cw, ch);
@@ -836,20 +977,33 @@
       if (u.u_mobile) gl.uniform1f(u.u_mobile, isPhone() ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
-    const brandVisible = !!(brandCtx && brandCanvas.getClientRects().length > 0);
-    const workingVisible = !!(workingCtx && workingCtx.canvas.isConnected && workingCtx.canvas.getClientRects().length > 0);
-    const sendVisible = !!(sendOrbCtx && sendOrbCtx.canvas.isConnected && sendOrbCtx.canvas.getClientRects().length > 0);
-    const stopVisibleOrb = !!(stopOrbCtx && stopOrbCtx.canvas.isConnected && stopOrbCtx.canvas.getClientRects().length > 0);
+
+    const inChatSurface = S.view === 'home' || S.view === 'chat';
     const heroVisible = S.view === 'home';
-    if (H && !hLost && !H.gl.isContextLost() && (heroVisible || brandVisible || workingVisible || sendVisible || stopVisibleOrb)) {
+    const brandVisible = !!(brandCtx && cachedBrandVisible);
+    const workingVisible = !!(workingCtx && workingCtx.canvas.isConnected && S.view === 'chat');
+    const sendVisible = !!(sendOrbCtx && inChatSurface && sendBtn && sendBtn.style.display !== 'none');
+    const stopVisibleOrb = !!(stopOrbCtx && inChatSurface && stopBtn && stopBtn.style.display !== 'none');
+    const anyOrbVisible = heroVisible || brandVisible || workingVisible || sendVisible || stopVisibleOrb;
+    const orbInterval = (heroVisible || S.optical !== 'idle' || heroPulse >= 0.01 || hover.amt >= 0.005 || workingVisible)
+      ? PRISM_FRAME_MS
+      : ORB_IDLE_FRAME_MS;
+    const orbActive = !settledIdle || orbDirty;
+
+    if (H && !hLost && !H.gl.isContextLost() && anyOrbVisible && orbActive && (orbDirty || (now - lastOrbRenderAt) >= orbInterval)) {
+      const orbDt = lastOrbRenderAt ? Math.min(0.1, Math.max(0.001, (now - lastOrbRenderAt) * 0.001)) : dt;
+      lastOrbRenderAt = now;
+      orbDirty = false;
       const { gl, u } = H;
       const motion = reduceMotion.matches ? 0 : 1;
-      heroRot += dt * motion * (0.03 * w.idle + 0.14 * w.thinking + 0.18 * w.tool + 0.26 * w.generating + 0.09 * w.learning);
-      heroPulse *= Math.exp(-dt * 3.2);
-      const hk = 1 - Math.exp(-dt * 6);
+      heroRot += orbDt * motion * (0.03 * w.idle + 0.14 * w.thinking + 0.18 * w.tool + 0.26 * w.generating + 0.09 * w.learning);
+      heroPulse *= Math.exp(-orbDt * 3.2);
+      if (heroPulse < 0.002) heroPulse = 0;
+      const hk = 1 - Math.exp(-orbDt * 6);
       hover.x += (hover.tx - hover.x) * hk; hover.y += (hover.ty - hover.y) * hk; hover.amt += (hover.tAmt - hover.amt) * hk;
+      if (hover.tAmt === 0 && hover.amt < 0.002) hover.amt = 0;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const cssSide = heroVisible ? (heroCanvas.clientWidth || 78) : 34;
+      const cssSide = heroVisible ? (cachedHeroW || 78) : 34;
       const size = Math.max(48, Math.round(cssSide * dpr));
       if (heroCanvas.width !== size || heroCanvas.height !== size) { heroCanvas.width = size; heroCanvas.height = size; gl.viewport(0, 0, size, size); }
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -864,8 +1018,12 @@
       if (sendVisible) blitOrbTo2d(sendOrbCtx, heroCanvas, 22);
       if (stopVisibleOrb) blitOrbTo2d(stopOrbCtx, heroCanvas, 22);
     }
+
+    if (shouldRunContinuousLoop()) {
+      rafId = requestAnimationFrame(frame);
+    }
   }
-  requestAnimationFrame(frame);
+  wakeRenderLoop();
 
   // ── Views & smooth menu transitions ─────────────────────────────────────
   const chatMessages = $('chat-messages');
@@ -1098,7 +1256,9 @@
   }
   function refreshChatView() {
     if (S.section !== 'chat') return;
-    applyView(chatShouldShowConversation() ? 'chat' : 'home');
+    const target = chatShouldShowConversation() ? 'chat' : 'home';
+    if (target === S.view) return;
+    applyView(target);
   }
   function applyView(view) {
     const prevView = S.view;
@@ -1109,6 +1269,9 @@
     if (changed) {
       S.view = view;
       document.body.dataset.view = view;
+      prismDirty = true;
+      orbDirty = true;
+      wakeRenderLoop();
     }
     document.body.dataset.gmode = S.gmode;
     document.body.dataset.fmode = S.fmode;
@@ -2377,6 +2540,8 @@
       const atBottom = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 140;
       chatMessages.append(working);
       if (atBottom) chatMessages.scrollTop = chatMessages.scrollHeight;
+      orbDirty = true;
+      wakeRenderLoop();
     }
   }
   let workingRaf = null;
@@ -2413,22 +2578,35 @@
   }, 1200);
   let hiddenAt = document.hidden ? Date.now() : 0;
   let lastResyncAt = 0;
+  let lastHistoryResyncAt = 0;
   const RESYNC_DEBOUNCE_MS = 2000;
-  function resyncOnForeground({ hiddenMs = 0 } = {}) {
+  const HISTORY_RESYNC_MIN_HIDDEN_MS = 30000; // avoid full chat DOM rebuild on brief alt-tab / focus changes
+  const HISTORY_RESYNC_COOLDOWN_MS = 30000;
+  function resyncOnForeground({ hiddenMs = 0, reason = 'visibility' } = {}) {
     if (document.hidden) return;
     const now = Date.now();
     if (now - lastResyncAt < RESYNC_DEBOUNCE_MS) return;
     lastResyncAt = now;
     if (!window._ws || window._ws.readyState !== 1) return;
     wsSend({ type: 'ping' });
-    wsSend({ type: 'webchat:list' });
-    if (!S.solo) wsSend({ type: 'cli:sessions' });
+    // Brief window focus changes (e.g. clicking back from DevTools or another window) don't need
+    // a full sidebar/history refresh; only refetch lists when returning from a hidden tab or after cooldown.
+    const shouldRefreshLists = reason === 'visibility' && hiddenMs >= 5000;
+    if (shouldRefreshLists) {
+      wsSend({ type: 'webchat:list' });
+      if (!S.solo) wsSend({ type: 'cli:sessions' });
+    }
     const isBusyNow = Boolean(S.busy.get(S.current)) || (typeof chatBusy !== 'undefined' && !!chatBusy);
     const hasConnectedStream = typeof streamingMsgEl !== 'undefined' && streamingMsgEl && streamingMsgEl.isConnected;
     const liveRecently = (now - lastLiveFrameAt) < 10000;
     const activelyStreaming = (hasConnectedStream && liveRecently) || (isBusyNow && liveRecently && hiddenMs < 15000);
-    if (!activelyStreaming) {
+    // Only request full chat:history (which tears down & rebuilds every message DOM node) when the tab
+    // was hidden long enough to plausibly miss frames, or when the current known chat has no messages rendered yet.
+    const needsInitialMessages = (S.current === MAIN || knownOnServer(S.current)) && !chatHasContent();
+    const longAbsence = reason === 'visibility' && hiddenMs >= HISTORY_RESYNC_MIN_HIDDEN_MS && (now - lastHistoryResyncAt) >= HISTORY_RESYNC_COOLDOWN_MS;
+    if (!activelyStreaming && (needsInitialMessages || longAbsence)) {
       if (S.current === MAIN || knownOnServer(S.current)) {
+        lastHistoryResyncAt = now;
         wsSend({ type: 'chat:history-request', sessionId: S.current });
       }
     }
@@ -2440,22 +2618,28 @@
     }
     const hiddenMs = hiddenAt ? (Date.now() - hiddenAt) : 0;
     hiddenAt = 0;
+    prismDirty = true;
+    orbDirty = true;
+    wakeRenderLoop();
     scheduleChatDomSync();
-    resyncOnForeground({ hiddenMs });
+    resyncOnForeground({ hiddenMs, reason: 'visibility' });
   });
   window.addEventListener('focus', () => {
-    resyncOnForeground({ hiddenMs: 0 });
+    wakeRenderLoop();
+    resyncOnForeground({ hiddenMs: 0, reason: 'focus' });
   });
   const wsStatus = $('ws-status');
   if (wsStatus) new MutationObserver(renderStatus).observe(wsStatus, { attributes: true, attributeFilter: ['class'] });
   // ── Settings: Simple mode (default) + Advanced toggle in rail ───────────
-  // Simple mode surfaces the everyday controls across 5 calm pages, plus a quick
+  // Simple mode surfaces the everyday controls, plus a quick
   // single-model + preset card on Models. Advanced mode unlocks every operator
   // section and category in-place without losing a single control.
   //
   // One source of truth controls which sections are shown so opening Settings
   // never races with settings.js's old localStorage tab or jumps between pages.
+  const credentialsCategory = { id: 'credentials', label: 'Credentials', icon: 'lock', tabs: ['credentials'] };
   const SIMPLE_SECTIONS = {
+    credentials: ['#settings-credentials'],
     general: ['#settings-display-name', '#settings-effort-buttons', '#settings-enhanced-recall', '#lu-simple-appearance'],
     models: ['#lu-simple-models', '#settings-providers-dynamic', '#settings-work-profile-section'],
     connections: ['#settings-channels-list', '#settings-channels-panes', '#settings-websearch-searxng-url', '#settings-voice-enabled'],
@@ -2468,6 +2652,7 @@
       { id: 'models', label: 'Models', icon: 'model', tabs: ['providers'] },
       { id: 'connections', label: 'Connections', icon: 'link', tabs: ['channels', 'tools', 'agent'] },
       { id: 'memory', label: 'Memory & Backups', icon: 'graphs', tabs: ['graph-memory', 'backups'] },
+      credentialsCategory,
       { id: 'account', label: 'Account', icon: 'user', tabs: ['profile', 'users'] },
     ]],
   ];
@@ -2484,6 +2669,7 @@
     ]],
     ['Instance', [
       { id: 'backups', label: 'Backups & Export', icon: 'backup', tabs: ['backups'] },
+      credentialsCategory,
       { id: 'account', label: 'Profile & Users', icon: 'user', tabs: ['profile', 'users'] },
       { id: 'advanced', label: 'Runtime & Budgets', icon: 'settings', tabs: ['advanced'] },
     ]],
@@ -3115,8 +3301,7 @@
     M.raw = raw;
     modelChip.hidden = false;
     modelChip.classList.toggle('is-work', isWork);
-    const label = shortModel(raw) || 'Choose model';
-    modelChip.innerHTML = `<i></i><span>${esc(label)}</span>${svg('<path d="m7 10 5 5 5-5"/>', 12, 2)}`;
+    modelChip.innerHTML = `<i></i><span>${esc(shortModel(raw) || 'Choose model')}</span>${svg('<path d="m7 10 5 5 5-5"/>', 12, 2)}`;
     const inherits = isWork && !M.workModels?.normal && !M.workModels?.planner && !M.workPreset;
     modelChip.title = raw
       ? `${isWork ? 'Work' : 'Personal'} model: ${raw}${inherits ? ' (inheriting Personal)' : ''}`
@@ -3183,6 +3368,7 @@
     }
   }
   async function openModelMenu() {
+    const sid = S.current;
     const prof = activeProfileForComposer();
     const isWork = prof === 'work';
     modelMenu.innerHTML = '<div class="lu-model-note">Loading…</div>';
@@ -3192,13 +3378,14 @@
       loadPresetsFull(),
       isWork ? refreshModel() : Promise.resolve(),
     ]);
+    if (modelMenu.hidden || sid !== S.current || activeProfileForComposer() !== prof) return;
     const activeRaw = isWork ? resolveWorkEffectiveModel() : M.personalRaw;
     let html = `<div class="lu-model-head">${isWork ? 'Work model' : 'Personal model'}</div>`;
 
     if (isWork) {
       // Quick Work models (prioritize Work-configured providers like claude-sub)
       const workProvSet = new Set(M.workConfiguredProviders);
-      const quickModels = M.workAvailableModels.filter((m) => workProvSet.has(m.provider)).slice(0, 12);
+      const quickModels = M.workAvailableModels.filter((m) => m.provider !== 'chatgpt-sub' && workProvSet.has(m.provider)).slice(0, 12);
       if (quickModels.length) {
         html += quickModels.map((m, i) => {
           const spec = m.provider === 'anthropic' ? m.modelId : `${m.provider}/${m.modelId}`;
@@ -3282,6 +3469,8 @@
   const setCollapsed = (collapsed, { persist = true, restoreFocus = false } = {}) => {
     const wasCollapsed = document.body.classList.contains('lu-sidebar-collapsed');
     document.body.classList.toggle('lu-sidebar-collapsed', collapsed);
+    cachedBrandVisible = !collapsed;
+    if (!collapsed) { orbDirty = true; wakeRenderLoop(); }
     if (persist && !narrowDrawerMQ.matches && !isPhone()) store.set('sidebarCollapsed', collapsed);
     renderTop();
     if (narrowDrawerMQ.matches && wasCollapsed !== collapsed) {
@@ -3344,10 +3533,14 @@
     syncMobilePlaceholder();
     if (isPhone()) {
       document.body.classList.add('lu-sidebar-collapsed');
+      cachedBrandVisible = false;
       if (PHONE_HIDDEN_SECTIONS.has(S.section)) showSection('chat');
     }
     syncMobileComposerExpand();
     renderTop();
+    prismDirty = true;
+    orbDirty = true;
+    wakeRenderLoop();
   });
   // Edge swipe on phones: swipe right from left edge to open the thread drawer, swipe left to close it.
   let swipe = null;

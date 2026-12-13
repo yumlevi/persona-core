@@ -1336,6 +1336,18 @@ class PluginManager {
       if (entry.prefixes.includes(prefix)) candidates.push(entry);
     }
     if (candidates.length === 0) return null;
+    // A reserved prefix belongs to exactly one plugin: never resolve a
+    // collision by "configured first", never hand it to a different provider.
+    const { RESERVED_MODEL_PREFIXES } = require('../providers');
+    if (RESERVED_MODEL_PREFIXES.includes(prefix)) {
+      if (candidates.length > 1) {
+        const owners = candidates.map(c => `${c.pluginId || '?'}/${c.name || '?'}`).join(', ');
+        throw new Error(
+          `Reserved model prefix '${prefix}/' is claimed by more than one provider (${owners}); refusing to resolve it.`
+        );
+      }
+      return candidates[0];
+    }
     // Prefer configured providers; tie-break by longest prefix match.
     candidates.sort((a, b) => {
       if (a.configured !== b.configured) return b.configured - a.configured;

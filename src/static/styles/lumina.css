@@ -472,13 +472,13 @@ html.lumina-on #chat-messages::-webkit-scrollbar-thumb { background: rgba(255, 2
 html.lumina-on #chat-messages > * { width: 100%; max-width: var(--lu-chat-max); margin-left: auto; margin-right: auto; }
 html.lumina-on #chat-welcome { display: none !important; }
 
-html.lumina-on .chat-row { align-items: flex-start; gap: 9px; }
+html.lumina-on .chat-row { align-items: flex-start; gap: 9px; content-visibility: auto; contain-intrinsic-size: auto 96px; }
 html.lumina-on .chat-row.user { flex-direction: row; justify-content: flex-end; }
 html.lumina-on .chat-row.user .chat-avatar { display: none; }
 html.lumina-on .chat-row .chat-msg.user,
 html.lumina-on .chat-msg.user {
   max-width: 78%; padding: 12px 16px; border-radius: 16px 16px 4px 16px;
-  background: rgba(24, 24, 33, 0.82); border: 1px solid var(--lu-border-strong); backdrop-filter: blur(16px);
+  background: rgba(26, 26, 36, 0.94); border: 1px solid var(--lu-border-strong);
   box-shadow: none; font-size: 14.5px; line-height: 1.6; color: #fff;
 }
 html.lumina-on .chat-avatar.assistant {
@@ -508,12 +508,12 @@ html.lumina-on .chat-msg code {
 }
 html.lumina-on .chat-msg pre {
   margin: 14px 0 16px; padding: 13px 15px; border-radius: 12px; border: 1px solid var(--lu-border);
-  background: rgba(14, 14, 20, 0.78); backdrop-filter: blur(16px); font-size: 12.5px; line-height: 1.65;
+  background: rgba(14, 14, 21, 0.92); font-size: 12.5px; line-height: 1.65;
 }
 html.lumina-on .chat-msg pre code { background: none; padding: 0; color: var(--lu-soft); font-size: inherit; }
 html.lumina-on .chat-msg table {
   display: table; width: 100%; margin: 14px 0 16px; border-collapse: separate; border-spacing: 0; font-size: 13px;
-  border: 1px solid var(--lu-border); border-radius: 12px; overflow: hidden; background: rgba(18, 18, 25, 0.72); backdrop-filter: blur(16px);
+  border: 1px solid var(--lu-border); border-radius: 12px; overflow: hidden; background: rgba(18, 18, 26, 0.90);
 }
 html.lumina-on .chat-msg th, html.lumina-on .chat-msg td { border: 0; border-bottom: 1px solid var(--lu-border); padding: 10px 14px; }
 html.lumina-on .chat-msg tr:last-child td { border-bottom: 0; }
@@ -535,7 +535,8 @@ html.lumina-on .chat-msg.streaming::after {
 
 html.lumina-on .chat-tool-run {
   width: 100%; max-width: var(--lu-chat-max); margin: -6px auto; padding: 0;
-  border: 1px solid var(--lu-border); border-radius: 12px; background: rgba(18, 18, 25, 0.72); backdrop-filter: blur(16px);
+  border: 1px solid var(--lu-border); border-radius: 12px; background: rgba(18, 18, 26, 0.90);
+  content-visibility: auto; contain-intrinsic-size: auto 44px;
 }
 html.lumina-on .chat-tool-run-summary { padding: 9px 14px; font-size: 12.5px; color: var(--lu-soft); gap: 8px; }
 html.lumina-on .chat-tool-run-summary::before { color: var(--lu-muted); }
@@ -824,10 +825,12 @@ html.lumina-on #lu-home {
   position: absolute; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center;
   padding: 54px 28px 148px; pointer-events: none;
 }
+html.lumina-on body[data-view="home"] #chat-panel { pointer-events: none; z-index: 4; }
+html.lumina-on body[data-view="home"] #chat-input-area { pointer-events: auto; }
 html.lumina-on body[data-view="home"] #lu-home { display: flex; }
 html.lumina-on body[data-view="home"] #chat-messages,
 html.lumina-on body[data-view="home"] #agent-activity,
-html.lumina-on body[data-view="home"] #subagent-container { visibility: hidden; }
+html.lumina-on body[data-view="home"] #subagent-container { visibility: hidden; pointer-events: none; }
 html.lumina-on .lu-home-center { width: 100%; max-width: var(--lu-home-max); display: flex; flex-direction: column; align-items: center; text-align: center; pointer-events: auto; }
 html.lumina-on .lu-hero {
   position: relative; width: 78px; height: 78px; margin-bottom: 18px; display: grid; place-items: center; cursor: pointer;

@@ -157,7 +157,7 @@ function loadTaint() {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
     for (const [key, rec] of Object.entries(saved || {})) {
       if (!rec || Date.now() - Number(rec.at) >= TAINT_TTL_MS || turns.has(key)) continue;
-      turns.set(key, { tainted: true, src: rec.src || null, at: Number(rec.at), seen: '' });
+      turns.set(key, { tainted: true, src: rec.src || null, at: Number(rec.at), seen: '', userHosts: new Set(), userSites: new Set() });
     }
   } catch { /* nothing saved */ }
 }
@@ -172,7 +172,7 @@ function turnOf(sessionKey) {
   let t = turns.get(sessionKey);
   if (!t) {
     if (turns.size >= MAX_SESSIONS) turns.delete(turns.keys().next().value);
-    t = { tainted: false, src: null, at: 0, seen: '' };
+    t = { tainted: false, src: null, at: 0, seen: '', userHosts: new Set(), userSites: new Set() };
     turns.set(sessionKey, t);
   }
   return t;
@@ -181,6 +181,36 @@ function addSeen(t, text) {
   const s = toText(text);
   if (!s) return;
   t.seen = (t.seen + '\n' + s).slice(-SEEN_MAX_CHARS);
+}
+
+const DOMAIN_MENTION_RE = /\b([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)\b/gi;
+
+function extractUserHostsAndSites(text) {
+  const hosts = new Set();
+  const sites = new Set();
+  const s = toText(text);
+  for (const u of urlsIn(s)) {
+    const h = hostOf(u);
+    if (h && isOutsideHost(h)) {
+      hosts.add(h);
+      const site = siteOf(h);
+      if (site) sites.add(site);
+    }
+  }
+  let m;
+  DOMAIN_MENTION_RE.lastIndex = 0;
+  while ((m = DOMAIN_MENTION_RE.exec(s)) !== null) {
+    const cand = m[1].toLowerCase();
+    // Skip obvious file extensions / version strings like v1.2 or foo.py
+    if (/\.(?:js|ts|py|md|json|yaml|yml|toml|txt|log|db|sql|sh|html|css|png|jpg|jpeg|webp|mp4|mkv|m3u8|env|cfg|ini|lock|gz|zip|tar|exe|dmg|apk|ipa)$/.test(cand)) continue;
+    if (/^\d+(?:\.\d+)+$/.test(cand)) continue;
+    if (isOutsideHost(cand)) {
+      hosts.add(cand);
+      const site = siteOf(cand);
+      if (site) sites.add(site);
+    }
+  }
+  return { hosts, sites };
 }
 
 /** A new message from the user: the turn starts clean. */
@@ -192,6 +222,9 @@ function turnStart(sessionKey, userText) {
   t.src = null;
   t.at = Date.now();
   t.seen = '';
+  const { hosts, sites } = extractUserHostsAndSites(userText);
+  t.userHosts = hosts;
+  t.userSites = sites;
   addSeen(t, userText);
   if (wasTainted) saveTaint();
 }
@@ -280,9 +313,30 @@ function hasSecretValue(x) {
 }
 function seenVerbatim(t, u) {
   const url = String(u || '');
-  return !!url && (t.seen.includes(url) || t.seen.includes(url.replace(/\/+$/, '')));
+  if (!url) return false;
+  if (t.seen.includes(url) || t.seen.includes(url.replace(/\/+$/, ''))) return true;
+  // Also recognize URL-encoded or JSON-escaped forms of URLs seen in scraped HTML/JS
+  try {
+    const decoded = decodeURIComponent(url);
+    if (decoded !== url && t.seen.includes(decoded)) return true;
+  } catch { /* ignore malformed percent-encoding */ }
+  return false;
 }
 function varHost(h) { return !h || h.includes('$') || h.includes('{'); }
+
+/** Root/registrable-ish domain (last two labels) for same-site check. */
+function siteOf(h) {
+  const parts = String(h || '').toLowerCase().split('.').filter(Boolean);
+  return parts.length >= 2 ? parts.slice(-2).join('.') : parts.join('.');
+}
+
+/** True if the user's own message explicitly targeted this host or site (e.g. "scrape plex.tv"). */
+function hostRequestedByUser(t, h) {
+  if (!h || !t?.userHosts?.size) return false;
+  if (t.userHosts.has(h)) return true;
+  const site = siteOf(h);
+  return !!site && t.userSites.has(site);
+}
 
 /** A GET to an outside URL is fine unless it looks like it carries a payload and was not seen this turn. */
 function urlAllowed(t, u) {
@@ -291,6 +345,11 @@ function urlAllowed(t, u) {
   if (!h) return false;
   if (!isOutsideHost(h) || isReadSafeHost(h)) return true;
   if (seenVerbatim(t, u)) return true;
+  // If the user explicitly asked about this host/site in this turn, allow GETs
+  // with normal query parameters / pagination cursors / nested URL params on
+  // that site (e.g. luma.plex.tv when the user asked to scrape Plex), as long
+  // as no vault/env secret appears in the URL (checked separately).
+  if (hostRequestedByUser(t, h)) return true;
   let parsed;
   try { parsed = new URL(u); } catch { return false; }
   const segments = parsed.pathname.split('/')

@@ -24,7 +24,8 @@ Persona Core is a persistent AI agent runtime with scoped SQLite knowledge graph
 - **Web Control Panel (Lumina + OLED)** — Real-time streaming chat, per-chat Personal/Work auth profiles, inline chat widgets, versioned HTML/Markdown/SVG artifacts, interactive memory graph explorer, and settings UI.
 - **Scoped Knowledge Graphs** — Separate per-user, per-project, and shared General Knowledge Base graphs backed by SQLite with automatic learning, distillation, rollback journal, and memory auditing.
 - **Persona Code & Persona Desktop Bridge** — Authenticated WebSocket gateway supporting local tool execution, remote session discovery, per-message delete/rewind, and Computer Use companion nodes (`plugins/persona-companion`).
-- **Extensible Plugins** — Provider plugins (Anthropic, Claude Code subscription, OpenAI, Gemini, OpenRouter, Z.ai, local OpenAI-compatible), voice (ElevenLabs, Deepgram, Whisper), browser automation (Zendriver, Playwright), SSH sidecar, cron, compute clusters, and chat channels.
+- **Extensible Plugins** — Provider plugins (Anthropic, Claude Code subscription, optional ChatGPT subscription via `codex-sub`, OpenAI, Gemini, OpenRouter, Z.ai, local OpenAI-compatible), voice (ElevenLabs, Deepgram, Whisper), browser automation (Zendriver, Playwright), SSH sidecar, cron, compute clusters, and chat channels.
+- **Standalone Encrypted Credential Vault** — Encrypted-at-rest API credential storage (`src/vault.js`) with origin-bound server-side secret injection for `web_fetch` and Settings UI management.
 - **Self-Edit Supervisor** — Safe checkpointed runtime updates with automatic rollback if a restart fails health checks.
 
 ## Quick Start

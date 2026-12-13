@@ -235,21 +235,39 @@ let _chatToolGroupEl = null;
 let _chatToolGroupBody = null;
 let _chatToolEvents = [];
 let _chatToolActiveEvent = null;
+let _lastActivityText = null;
+let _streamFlushRaf = null;
+let _streamFlushTimer = null;
+let _streamDirty = false;
+let _streamNeedsScroll = false;
+
+function _isElementVisibleForUpdates(el) {
+  if (!el || !el.isConnected) return false;
+  if (el.hidden) return false;
+  if (el.getClientRects().length === 0) return false;
+  const style = window.getComputedStyle(el);
+  return style.display !== 'none' && style.visibility !== 'hidden';
+}
 
 function setActivity(text) {
-  const bar = document.getElementById('agent-activity');
-  const label = document.getElementById('activity-text');
-  if (typeof window.setEventLogStatus === 'function') {
-    window.setEventLogStatus(text ? { op: 'chat', detail: text, source: 'agent' } : null);
+  const normalized = text ? String(text) : '';
+  if (normalized === _lastActivityText) return;
+  _lastActivityText = normalized;
+
+  const eventLog = document.getElementById('event-log');
+  if (typeof window.setEventLogStatus === 'function' && _isElementVisibleForUpdates(eventLog)) {
+    window.setEventLogStatus(normalized ? { op: 'chat', detail: normalized, source: 'agent' } : null);
   }
-  // Legacy DOM node kept for older markup/mobile shell code, but the live
-  // activity now belongs in the dock event log so it never steals vertical
-  // space from the latest chat text/tool output.
+  // Legacy DOM node kept for older markup/mobile shell code (and lumina.js's
+  // #activity-text observer), while live dock event-log DOM writes are skipped
+  // when #event-log is hidden.
+  const bar = document.getElementById('agent-activity');
   if (!bar) return;
-  if (label) label.textContent = text || '';
-  bar.title = text || '';
-  bar.classList.remove('active');
-  bar.setAttribute('aria-hidden', 'true');
+  const label = document.getElementById('activity-text');
+  if (label && label.textContent !== normalized) label.textContent = normalized;
+  if (bar.title !== normalized) bar.title = normalized;
+  if (bar.classList.contains('active')) bar.classList.remove('active');
+  if (bar.getAttribute('aria-hidden') !== 'true') bar.setAttribute('aria-hidden', 'true');
 }
 
 let _plannerAdvisorNotice = { key: '', at: 0 };
@@ -282,7 +300,8 @@ function _handlePlannerAdvisorStatus(msg = {}) {
   if (msg.status === 'planner:skipped') return;
   const text = _plannerAdvisorActivity(msg);
   setActivity(text);
-  if (typeof window.setEventLogStatus === 'function') {
+  const eventLog = document.getElementById('event-log');
+  if (typeof window.setEventLogStatus === 'function' && _isElementVisibleForUpdates(eventLog)) {
     window.setEventLogStatus({ op: 'planner', detail: text.replace(/^planner advisor\s*/, ''), source: 'agent' });
   }
 
@@ -320,7 +339,59 @@ function chatScrollToBottom() {
   if (c) c.scrollTop = c.scrollHeight;
 }
 
+function _cancelScheduledStreamFlush() {
+  if (_streamFlushRaf != null) {
+    cancelAnimationFrame(_streamFlushRaf);
+    _streamFlushRaf = null;
+  }
+  if (_streamFlushTimer != null) {
+    clearTimeout(_streamFlushTimer);
+    _streamFlushTimer = null;
+  }
+  _streamDirty = false;
+  _streamNeedsScroll = false;
+}
+
+function _flushStreamingDelta() {
+  if (_streamFlushRaf != null) {
+    cancelAnimationFrame(_streamFlushRaf);
+    _streamFlushRaf = null;
+  }
+  if (_streamFlushTimer != null) {
+    clearTimeout(_streamFlushTimer);
+    _streamFlushTimer = null;
+  }
+  if (!_streamDirty) return;
+  _streamDirty = false;
+  const shouldScroll = _streamNeedsScroll;
+  _streamNeedsScroll = false;
+  if (!_streamDelta) return;
+  const bubble = _ensureStreamingBubble();
+  _setStreamingText(bubble, _streamDelta);
+  _syncAssistantRowVisibility(bubble);
+  if (shouldScroll && _userWasAtBottom) chatScrollToBottom();
+}
+
+function _scheduleStreamingDeltaFlush() {
+  _streamDirty = true;
+  if (_userWasAtBottom) _streamNeedsScroll = true;
+  if (_streamFlushRaf != null || _streamFlushTimer != null) return;
+  if (document.hidden) {
+    _streamFlushTimer = setTimeout(() => {
+      _streamFlushTimer = null;
+      _flushStreamingDelta();
+    }, 100);
+    return;
+  }
+  _streamFlushRaf = requestAnimationFrame(() => {
+    _streamFlushRaf = null;
+    _flushStreamingDelta();
+  });
+}
+
 function finalizeStreamingMsg() {
+  _flushStreamingDelta();
+  _cancelScheduledStreamFlush();
   if (!streamingMsgEl) return;
   streamingMsgEl.classList.remove('streaming');
   if (!_streamDelta) {
@@ -707,11 +778,9 @@ function handleWsMessage(msg) {
     }
     _streamDelta += msg.text;
     setActivity('responding...');
-    _ensureStreamingBubble();
-    _setStreamingText(streamingMsgEl, _streamDelta);
-    _syncAssistantRowVisibility(streamingMsgEl);
-    if (_userWasAtBottom) chatScrollToBottom();
+    _scheduleStreamingDeltaFlush();
   } else if (msg.type === 'chat:tool') {
+    _flushStreamingDelta();
     _chatToolCount++;
     if (streamingMsgEl && _streamDelta.trim()) {
       streamingMsgEl.classList.remove('streaming');
@@ -772,12 +841,11 @@ function handleWsMessage(msg) {
     }
   } else if (msg.type === 'chat:chunk') {
     streamChunks.push(msg.text);
-    _ensureStreamingBubble();
-    _setStreamingText(streamingMsgEl, msg.text);
     _streamDelta = msg.text;
-    _syncAssistantRowVisibility(streamingMsgEl);
-    if (_userWasAtBottom) chatScrollToBottom();
+    _scheduleStreamingDeltaFlush();
   } else if (msg.type === 'chat:done') {
+    _flushStreamingDelta();
+    _cancelScheduledStreamFlush();
     if (typeof window._clearChatStopTimer === 'function') window._clearChatStopTimer();
     _chatStopped = false;
     setActivity(null);
@@ -849,6 +917,7 @@ function handleWsMessage(msg) {
       setTimeout(() => { try { window.location.reload(); } catch {} }, 1500);
     }
   } else if (msg.type === 'chat:history') {
+    _cancelScheduledStreamFlush();
     const container = document.getElementById('chat-messages');
     const welcome = document.getElementById('chat-welcome');
     // Clear existing messages on reconnect to avoid duplicates, and always reset
@@ -916,6 +985,7 @@ function handleWsMessage(msg) {
       container.scrollTop = container.scrollHeight;
     }
   } else if (msg.type === 'chat:cleared') {
+    _cancelScheduledStreamFlush();
     _chatStopped = false;
     const container = document.getElementById('chat-messages');
     container.innerHTML = '';
@@ -2064,6 +2134,20 @@ function _cvClosePanel(panel = document.getElementById('code-viewer')) {
   _cvUpdatePendingBadge();
 }
 
+function _cvIsPanelOpen(panel = document.getElementById('code-viewer')) {
+  return !!panel?.classList.contains('active');
+}
+
+function _cvEnsureDiffRendered(tab) {
+  if (!tab || tab.mode !== 'diff') return;
+  if (tab.content == null && (tab.oldText != null || tab.newText != null)) {
+    const hunks = _cvComputeDiff(String(tab.oldText || ''), String(tab.newText || ''));
+    tab.content = _cvRenderDiff(hunks, tab.language);
+    tab.oldText = null;
+    tab.newText = null;
+  }
+}
+
 function _cvRenderTab(tab) {
   const panel = document.getElementById('code-viewer');
   const pathEl = document.getElementById('code-viewer-path');
@@ -2079,6 +2163,17 @@ function _cvRenderTab(tab) {
   const saveStatus = document.getElementById('code-viewer-save-status');
 
   if (!panel || !pathEl || !badgeEl || !codeEl || !langEl || !infoEl || !contentEl) return;
+
+  // Defer LCS diffing, Prism syntax highlighting, and line-number DOM writes
+  // until the Code Viewer panel is actually open.
+  if (!_cvIsPanelOpen(panel)) {
+    if (_cvMode !== 'off') {
+      _cvPendingCount++;
+      _cvUpdatePendingBadge();
+      _ctUpdateCodeBadge();
+    }
+    return;
+  }
 
   pathEl.textContent = _cvShortPath(tab.path);
   pathEl.title = tab.path;
@@ -2120,20 +2215,15 @@ function _cvRenderTab(tab) {
     panel.classList.remove('editing');
     contentEl.scrollTop = 0;
     _cvRenderTabBar();
-    if (panel.classList.contains('active')) {
-      _cvOpenPanel(panel);
-    } else if (_cvMode !== 'off') {
-      _cvPendingCount++;
-      _cvUpdatePendingBadge();
-      _ctUpdateCodeBadge();
-    }
+    _cvOpenPanel(panel);
     return;
   }
 
   if (tab.mode === 'diff') {
+    _cvEnsureDiffRendered(tab);
     contentEl.classList.remove('has-lines');
     _cvClearLineNumbers();
-    codeEl.innerHTML = tab.content;
+    codeEl.innerHTML = tab.content || '';
     langEl.textContent = _cvLangAlias(tab.language);
     infoEl.textContent = 'diff';
     if (toolbar) toolbar.classList.remove('active');
@@ -2160,13 +2250,7 @@ function _cvRenderTab(tab) {
   // Update tab bar
   _cvRenderTabBar();
 
-  if (panel.classList.contains('active')) {
-    _cvOpenPanel(panel);
-  } else if (_cvMode !== 'off') {
-    _cvPendingCount++;
-    _cvUpdatePendingBadge();
-    _ctUpdateCodeBadge();
-  }
+  _cvOpenPanel(panel);
   _cvResetAutoHide();
 }
 
@@ -2182,7 +2266,7 @@ function _cvRenderTabBar() {
   }).join('');
 }
 
-function _cvAddTab(path, mode, content, language, badge) {
+function _cvAddTab(path, mode, content, language, badge, rawDiff = null) {
   // Reuse existing tab for same path, or create new
   let tab = _cvTabs.find(t => t.path === path);
   if (tab) {
@@ -2190,9 +2274,20 @@ function _cvAddTab(path, mode, content, language, badge) {
     tab.content = content;
     tab.language = language;
     tab.badge = badge;
+    tab.oldText = rawDiff ? rawDiff.oldText : null;
+    tab.newText = rawDiff ? rawDiff.newText : null;
   } else {
     if (_cvTabs.length >= CV_MAX_TABS) _cvTabs.shift();
-    tab = { id: 'cv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), path, mode, content, language, badge };
+    tab = {
+      id: 'cv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+      path,
+      mode,
+      content,
+      language,
+      badge,
+      oldText: rawDiff ? rawDiff.oldText : null,
+      newText: rawDiff ? rawDiff.newText : null,
+    };
     _cvTabs.push(tab);
   }
   _cvActiveTabId = tab.id;
@@ -2266,9 +2361,8 @@ function _cvShowFromBadge() {
   if (!panel) return;
   if (_cvTabs.length > 0) {
     const tab = _cvTabs.find(t => t.id === _cvActiveTabId) || _cvTabs[_cvTabs.length - 1];
-    panel.classList.add('active');
-    if (tab) _cvRenderTab(tab);
     _cvOpenPanel(panel);
+    if (tab) _cvRenderTab(tab);
   }
 }
 
@@ -2426,9 +2520,13 @@ function handleCodeEvent(msg) {
     _cvAddTab(msg.path, 'view', msg.content, msg.language, badge);
   } else if (msg.type === 'code:diff') {
     if (_cvEditing) _cvExitEditMode(false);
-    const hunks = _cvComputeDiff(msg.oldText, msg.newText);
-    const diffHtml = _cvRenderDiff(hunks, msg.language);
-    _cvAddTab(msg.path, 'diff', diffHtml, msg.language, 'edit');
+    if (_cvIsPanelOpen(panel)) {
+      const hunks = _cvComputeDiff(msg.oldText, msg.newText);
+      const diffHtml = _cvRenderDiff(hunks, msg.language);
+      _cvAddTab(msg.path, 'diff', diffHtml, msg.language, 'edit');
+    } else {
+      _cvAddTab(msg.path, 'diff', null, msg.language, 'edit', { oldText: msg.oldText, newText: msg.newText });
+    }
   } else if (msg.type === 'code:close') {
     if (_cvEditing) _cvExitEditMode(false);
     _cvClosePanel(panel);

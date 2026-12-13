@@ -27,26 +27,82 @@ function provenance(key) { return store.provenance(key); }
 function isEnvLocked(key) { return store.isEnvLocked(key); }
 
 /**
+ * Reserved model prefixes. A model using one of them is only ever served by
+ * the plugin that owns it, and only for a turn that carries a live interactive
+ * authorization. Every other caller — a background turn, another user, a
+ * sub-agent, a tool-internal or plugin-internal call — must never resolve one,
+ * so `modelForTier` skips them unless the caller explicitly opts in with
+ * `{ allowSubscription: true }`.
+ */
+const RESERVED_MODEL_PREFIXES = Object.freeze(['chatgpt-sub']);
+
+/**
+ * The reserved prefix of a model string, or null. Trims surrounding whitespace
+ * and case-folds the prefix, so an odd string fails closed instead of being
+ * treated as an ordinary model.
+ */
+function reservedPrefixOf(model) {
+  const raw = String(model || '').trim();
+  const slash = raw.indexOf('/');
+  if (slash <= 0) return null;
+  const prefix = raw.slice(0, slash).trim().toLowerCase();
+  return RESERVED_MODEL_PREFIXES.includes(prefix) ? prefix : null;
+}
+
+function isReservedModel(model) {
+  return reservedPrefixOf(model) !== null;
+}
+
+/**
+ * Every configured candidate for a tier, in resolution order: the tier's own
+ * value first, then its declared fallback chain. Raw — reserved models are NOT
+ * filtered out here.
+ */
+function modelCandidatesForTier(tier) {
+  const key = String(tier || '').startsWith('models.') ? String(tier) : `models.${tier}`;
+  const def = registry.get(key);
+  if (!def) return [];
+  const out = [];
+  const direct = store.get(key);
+  if (direct) out.push(direct);
+  if (Array.isArray(def.fallbackChain)) {
+    for (const fkey of def.fallbackChain) {
+      const v = store.get(fkey);
+      if (v && !out.includes(v)) out.push(v);
+    }
+  }
+  return out;
+}
+
+/**
  * Resolve a model tier with fallback chain. The chain is declared once
  * on each model SettingDef via `fallbackChain`. Replaces the duplicated
  * `plannerModel || normalModel || casualModel` ladders.
  *
  *   settings.modelForTier('planner')
  *   settings.modelForTier('subagent', { strict: true })
+ *   settings.modelForTier('normal', { allowSubscription: true })  // opt in
+ *
+ * Reserved (chatgpt-sub) models are denied by default: a denied value is
+ * skipped and the next candidate of the tier's chain is used instead. The
+ * opt-in is only for the agent loop, which authorizes the turn itself.
  */
 function modelForTier(tier, opts = {}) {
   const key = tier.startsWith('models.') ? tier : `models.${tier}`;
   const def = registry.get(key);
   if (!def) return null;
 
+  const allowSubscription = opts.allowSubscription === true;
+  const usable = (value) => !!value && (allowSubscription || !isReservedModel(value));
+
   const direct = store.get(key);
-  if (direct) return direct;
+  if (usable(direct)) return direct;
   if (opts.strict) return null;
 
   if (Array.isArray(def.fallbackChain)) {
     for (const fkey of def.fallbackChain) {
       const v = store.get(fkey);
-      if (v) return v;
+      if (usable(v)) return v;
     }
   }
   return null;
@@ -111,7 +167,8 @@ module.exports = {
   boot, isBooted,
   // reads
   get, has, provenance, isEnvLocked,
-  modelForTier,
+  modelForTier, modelCandidatesForTier,
+  reservedPrefixOf, isReservedModel, RESERVED_MODEL_PREFIXES,
   snapshot, snapshotFlat, snapshotForUI,
   // writes + reactivity
   applyPatch, flattenWizardPayload, subscribe,

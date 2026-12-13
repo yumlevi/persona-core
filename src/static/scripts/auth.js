@@ -13,6 +13,7 @@ async function checkAuthState() {
     const data = await r.json();
     if (data.role) _userRole = data.role;
     if (data.username) _currentUserName = data.username;
+    window._chatgptSubAllowed = data.chatgptSubAllowed === true;
     _currentUserGraphSlug = data.userGraphSlug || null;
     const authed = (data.authenticated && (data.role === 'admin' || data.role === 'creator' || data.role === 'webapp'))
       || (!data.needsAuth && !data.hasWebappUsers);

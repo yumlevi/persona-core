@@ -259,7 +259,7 @@ function titlePrompt(turns) {
     ...lines,
     '</conversation>',
     '',
-    'Reply with the title and nothing else: 2 to 6 words, at most 50 characters, in the language the user is writing in. Name the subject or the task, for example "Morning lights automation" or "Docker container map". Use sentence case and keep product and proper names as they are written. No quotation marks, no trailing punctuation, no lead-in such as "Chat about".',
+    'Reply with the title and nothing else: 2 to 6 words, at most 50 characters, in the language the user is writing in. Name the subject or the task, for example "Garage morning lights automation" or "Unraid container map". Use sentence case and keep product and proper names as they are written. No quotation marks, no trailing punctuation, no lead-in such as "Chat about".',
     '',
     'If the conversation so far is only a greeting or small talk and has no subject yet, reply with exactly NONE.',
   ].join('\n');

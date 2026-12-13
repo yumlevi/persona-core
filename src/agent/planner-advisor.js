@@ -241,6 +241,14 @@ class PlannerAdvisor {
   }
 
   async advise(input = {}) {
+    // Never make a planner call on the private chatgpt-sub model: this client
+    // call carries no interactive authorization of its own. Every call site
+    // guards itself; this is the backstop so a new caller fails closed instead
+    // of quietly sending a reserved model with no authorization at all.
+    const { isReservedChatgptSubModel } = require('../providers/profiles');
+    if (isReservedChatgptSubModel(input?.plannerModel) || isReservedChatgptSubModel(input?.activeModel)) {
+      return { run: false, skipped: true, reason: 'subscription_turn' };
+    }
     let decision;
     if (input.force) {
       const settings = this.settings();

@@ -662,6 +662,20 @@ function _settingsReadCustomRow(row, opts = {}) {
   };
 }
 
+// A provider that is not in the registered list (a plugin's private
+// subscription provider, for instance) must never be silently rewritten
+// to another provider: that would pair the saved model id with the
+// wrong provider on Save. Keep an option for it instead.
+function _settingsEnsureProviderOption(select, name) {
+  if (!select || !name) return false;
+  if ([...select.options].some(o => o.value === name)) return true;
+  const opt = document.createElement('option');
+  opt.value = name;
+  opt.textContent = _settingsProviderLabel(name);
+  select.appendChild(opt);
+  return true;
+}
+
 function renderSettingsModelProviderOptions() {
   const choices = _settingsProviderChoices();
   for (const [key] of SETTINGS_MODEL_FIELDS) {
@@ -671,7 +685,8 @@ function renderSettingsModelProviderOptions() {
     select.innerHTML = choices
       .map(name => `<option value="${name}">${_settingsEscapeHtml(_settingsProviderLabel(name))}</option>`)
       .join('');
-    select.value = choices.includes(current) ? current : 'anthropic';
+    if (current === 'chatgpt-sub') _settingsEnsureProviderOption(select, current);
+    select.value = (choices.includes(current) || current === 'chatgpt-sub') ? current : 'anthropic';
     select.dataset.currentValue = select.value;
   }
 }
@@ -834,11 +849,16 @@ function populateSettingsPanel(data) {
   renderSettingsCustomProviders(data.providers?.custom || []);
   renderSettingsModelProviderOptions();
   for (const [key] of SETTINGS_MODEL_FIELDS) {
-    const modelData = data.models?.[key] || {};
+    const savedModel = data.models?.[key] || {};
+    const modelData = /^chatgpt-sub\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(savedModel.raw)
+      ? { ...savedModel, provider: 'chatgpt-sub', model: savedModel.raw.slice('chatgpt-sub/'.length) } : savedModel;
     const providerSelect = document.getElementById(`settings-model-${key}-provider`);
     const modelInput = document.getElementById(`settings-model-${key}-name`);
     if (providerSelect) {
       const providerValue = modelData.provider || 'anthropic';
+      // Keep a private subscription provider selectable so the saved
+      // model id is never paired with a different provider.
+      if (providerValue === 'chatgpt-sub') _settingsEnsureProviderOption(providerSelect, providerValue);
       providerSelect.dataset.currentValue = providerValue;
       providerSelect.value = providerValue;
     }

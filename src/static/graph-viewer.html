@@ -13,13 +13,13 @@
 <link rel="stylesheet" href="styles/onboarding.css?v=260512-light-controls">
 <link rel="stylesheet" href="styles/layout.css?v=260504-chatfloat">
 <link rel="stylesheet" href="styles/panes.css?v=260512-logtail">
-<link rel="stylesheet" href="styles/settings.css?v=261206-upload1">
+<link rel="stylesheet" href="styles/settings.css?v=261212-credentials">
 <link rel="stylesheet" href="styles/chat.css?v=260504-chatstatus">
 <link rel="stylesheet" href="styles/graph.css?v=260507-label-settle">
 <link rel="stylesheet" href="styles/misc.css?v=260506-first-tour2">
 <link rel="stylesheet" href="styles/mobile.css?v=261207-sweep1">
 <!-- Lumina shell (design export v1.0.0). Loaded last so it outranks the per-panel sheets. -->
-<link rel="stylesheet" href="styles/lumina.css?v=261210-msgactions">
+<link rel="stylesheet" href="styles/lumina.css?v=261213-perf1">
 <link rel="stylesheet" href="styles/widgets.css?v=261207-sweep1">
 <link rel="stylesheet" href="styles/artifacts.css?v=261207-sweep1">
 <link rel="stylesheet" href="styles/lumina-oled.css?v=261207-sweep1">
@@ -865,11 +865,12 @@
 <!-- Settings — loaded BEFORE panels so the openSettingsPanel wrap in panels.js
      can find the original at top-level evaluation time. -->
 <script defer src="scripts/settings-widgets.js?v=260511-widgets"></script>
-<script defer src="scripts/settings.js?v=261209-graph-vis"></script>
+<script defer src="scripts/settings.js?v=261212-credentials"></script>
+<script defer src="scripts/settings-credentials.js?v=261213-any-origin"></script>
 <script defer src="scripts/tutorial.js?v=261207-persona1"></script>
 
 <!-- Effects + helpers (getColor, toast, orb mark, type system runtime) -->
-<script defer src="scripts/effects.js?v=261206-orb1"></script>
+<script defer src="scripts/effects.js?v=261213-perf1"></script>
 
 <!-- Alternate views: list + type map -->
 <script defer src="scripts/extras.js?v=260517-scale-fix"></script>
@@ -882,17 +883,17 @@
 <script defer src="scripts/right-panel.js?v=260512-logtail"></script>
 <script defer src="scripts/voice.js?v=261207-persona1"></script>
 <script defer src="scripts/onboarding.js?v=261207-persona1"></script>
-<script defer src="scripts/graph.js?v=261207-persona1"></script>
-<script defer src="scripts/chat.js?v=261210-msgactions"></script>
+<script defer src="scripts/graph.js?v=261213-perf1"></script>
+<script defer src="scripts/chat.js?v=261213-perf1"></script>
 <script defer src="scripts/panels.js?v=261207-persona1"></script>
 
 <!-- Lumina shell: rail, stage, prism, separate chats. After every panel script, before boot. -->
 <script defer src="scripts/lumina-shaders.js?v=261207-persona1"></script>
 <script defer src="scripts/lumina-backdrop.js?v=261207-sweep1"></script>
-<script defer src="scripts/lumina.js?v=261210-historyfix"></script>
+<script defer src="scripts/lumina.js?v=261213-perf1"></script>
 <script defer src="scripts/lumina-views.js?v=261207-persona1"></script>
 <script defer src="scripts/widgets.js?v=261207-persona1"></script>
-<script defer src="scripts/lumina-rich.js?v=261207-persona1"></script>
+<script defer src="scripts/lumina-rich.js?v=261213-perf1"></script>
 
 <!-- Boot IIFE — MUST load LAST so every dependency is in scope -->
 <script defer src="scripts/boot.js?v=260503-141408"></script>
@@ -965,6 +966,7 @@ build/
       <div class="settings-panes" id="settings-panes">
         <div class="settings-tab-pane" data-tab="profile"></div>
         <div class="settings-tab-pane" data-tab="providers"></div>
+        <div class="settings-tab-pane" data-tab="credentials"></div>
         <div class="settings-tab-pane" data-tab="agent"></div>
         <div class="settings-tab-pane" data-tab="graph-memory"></div>
         <div class="settings-tab-pane" data-tab="backups"></div>

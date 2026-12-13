@@ -398,16 +398,62 @@ const _selfAnim = {
   lastFrameMs: 0,
   cache: [], cacheAt: 0,
 };
+
+function _isLegacyGraphSvgVisible() {
+  if (document.hidden) return false;
+  const body = document.body;
+  if (!body) return false;
+  const html = document.documentElement;
+  if (html && html.classList.contains('lumina-on')) {
+    if (body.dataset.view !== 'graphs' || body.dataset.gmode !== 'legacy') return false;
+  }
+  if (body.classList.contains('m-view-chat') || body.classList.contains('m-view-settings')) {
+    return false;
+  }
+  const canvas = document.getElementById('canvas');
+  if (!canvas || !canvas.isConnected) return false;
+  if (canvas.classList.contains('cv-tab-active')) return false;
+  if ((canvas.classList.contains('view-list') || canvas.classList.contains('view-typemap') || canvas.classList.contains('view-work'))
+      && !canvas.classList.contains('view-graph')) {
+    return false;
+  }
+  if (canvas.classList.contains('webgl-active')) return false;
+  const style = window.getComputedStyle(canvas);
+  if (style.display === 'none' || style.visibility === 'hidden') return false;
+  return canvas.getClientRects().length > 0;
+}
+
+function _selfAnimStop() {
+  if (_selfAnim.timer) { clearTimeout(_selfAnim.timer); _selfAnim.timer = null; }
+  if (_selfAnim.raf) { cancelAnimationFrame(_selfAnim.raf); _selfAnim.raf = null; }
+}
+
+function _selfAnimResume() {
+  if (!_isLegacyGraphSvgVisible()) {
+    _selfAnimStop();
+    return;
+  }
+  const def = _FLOWER_ANIMS[_selfAnim.current];
+  const activeFrame = !!(_sporeActiveLast || _selfAnim.prev || def?.kind === 'active');
+  if (activeFrame || _selfAnim.current) {
+    _selfAnim.lastFrameMs = 0;
+    _selfAnimSchedule(0, true);
+  }
+}
+window._selfAnimResume = _selfAnimResume;
+
 function _selfAnimSchedule(delay = 0, force = false) {
-  if (force) {
-    if (_selfAnim.timer) { clearTimeout(_selfAnim.timer); _selfAnim.timer = null; }
-    if (_selfAnim.raf) { cancelAnimationFrame(_selfAnim.raf); _selfAnim.raf = null; }
+  if (force) _selfAnimStop();
+  if (!_isLegacyGraphSvgVisible()) {
+    _selfAnimStop();
+    return;
   }
   if (_selfAnim.raf || _selfAnim.timer) return;
   const wait = Math.max(0, Number(delay) || 0);
   if (wait > 8) {
     _selfAnim.timer = setTimeout(() => {
       _selfAnim.timer = null;
+      if (!_isLegacyGraphSvgVisible()) return;
       _selfAnim.raf = requestAnimationFrame(_selfAnimTick);
     }, wait);
   } else {
@@ -465,8 +511,8 @@ function _pickAnim(kind) {
 }
 function _selfAnimTick(now) {
   _selfAnim.raf = null;
-  if (document.hidden) {
-    _selfAnimSchedule(1000);
+  if (!_isLegacyGraphSvgVisible()) {
+    _selfAnimStop();
     return;
   }
   if (!_selfAnim.startMs) _selfAnim.startMs = now;
@@ -538,10 +584,37 @@ function _selfAnimSetActive(active) {
   }
   _selfAnim.current = next;
   _selfAnim.startMs = 0;
-  _selfAnimSchedule(0, true);
+  if (_isLegacyGraphSvgVisible()) {
+    _selfAnimSchedule(0, true);
+  } else {
+    _selfAnimStop();
+  }
+}
+function _watchSelfAnimVisibility() {
+  const sync = () => {
+    if (_isLegacyGraphSvgVisible()) _selfAnimResume();
+    else _selfAnimStop();
+  };
+  document.addEventListener('visibilitychange', sync);
+  if (typeof MutationObserver === 'function') {
+    const mo = new MutationObserver(sync);
+    if (document.body) {
+      mo.observe(document.body, { attributes: true, attributeFilter: ['data-view', 'data-gmode', 'class'] });
+    }
+    const canvas = document.getElementById('canvas');
+    if (canvas) {
+      mo.observe(canvas, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    }
+  }
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', _watchSelfAnimVisibility, { once: true });
+} else {
+  _watchSelfAnimVisibility();
 }
 // Kick off the idle loop early. _flowerEachSelf is a no-op until the
-// first self-node lands in the DOM, so this is safe pre-initGraph.
+// first self-node lands in the DOM, and visibility gating keeps it paused
+// whenever the legacy graph SVG is hidden.
 _selfAnimSetActive(false);
 function _sporeActivityStart(source) {
   if (!source) return;

@@ -7,8 +7,32 @@ const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 
-const { GraphRegistry } = require('../../src/graph/multi');
-const { ensureMutationJournal, listMutations, rollbackMutation, pruneMutations } = require('../../src/graph/mutation-journal');
+function requireSrc(relPath) {
+  const candidates = [
+    path.resolve(__dirname, '../../src', relPath),
+    path.resolve(__dirname, '../..', relPath),
+  ];
+  for (const candidate of candidates) {
+    try {
+      require.resolve(candidate);
+    } catch {
+      continue;
+    }
+    return require(candidate);
+  }
+  throw new Error(`Could not resolve ${relPath}`);
+}
+
+const { GraphRegistry } = requireSrc('graph/multi');
+const {
+  SCHEMA_VERSION,
+  META_TABLE,
+  EXCLUDED_NODE_IDS,
+  ensureMutationJournal,
+  listMutations,
+  rollbackMutation,
+  pruneMutations,
+} = requireSrc('graph/mutation-journal');
 
 function quietLog() {
   return { info() {}, warn() {}, error() {}, debug() {} };
@@ -121,4 +145,67 @@ test('installing twice is harmless and pruning keeps recent entries', (t) => {
   db.prepare('UPDATE memory_mutations SET at = at - 400 * 86400000').run();
   assert.ok(pruneMutations(db, { keepRows: 1, maxAgeDays: 1 }) >= 1);
   assert.equal(listMutations(db, { limit: 200 }).length, 1);
+});
+
+test('excludes internal log nodes (spore-token-log, spore-activity-log) from all triggers', (t) => {
+  const db = makeDb(t);
+  assert.deepEqual(EXCLUDED_NODE_IDS, ['spore-token-log', 'spore-activity-log']);
+
+  for (const logId of EXCLUDED_NODE_IDS) {
+    // Insert, update, delete across nodes, aspects, attributes, and edges
+    db.prepare("INSERT INTO nodes (id, label, type, description) VALUES (?, ?, 'log', 'log node')").run(logId, logId);
+    db.prepare("UPDATE nodes SET description = 'updated' WHERE id = ?").run(logId);
+    const aspId = Number(db.prepare("INSERT INTO aspects (node_id, name, weight) VALUES (?, 'daily', 5)").run(logId).lastInsertRowid);
+    db.prepare('UPDATE aspects SET weight = 6 WHERE id = ?').run(aspId);
+    const attrId = Number(db.prepare("INSERT INTO attributes (aspect_id, content, importance, source) VALUES (?, '{\"input\":10}', 5, '2026-12-13')").run(aspId).lastInsertRowid);
+    db.prepare("UPDATE attributes SET content = '{\"input\":20}' WHERE id = ?").run(attrId);
+    db.prepare("INSERT INTO nodes (id, label, type, description) VALUES ('peer-node', 'Peer', 'concept', '') ON CONFLICT(id) DO NOTHING").run();
+    const edgeId = Number(db.prepare("INSERT INTO edges (source, target, type) VALUES (?, 'peer-node', 'relates')").run(logId).lastInsertRowid);
+    db.prepare('DELETE FROM edges WHERE id = ?').run(edgeId);
+    db.prepare('DELETE FROM attributes WHERE id = ?').run(attrId);
+    db.prepare('DELETE FROM aspects WHERE id = ?').run(aspId);
+    db.prepare('DELETE FROM nodes WHERE id = ?').run(logId);
+
+    assert.equal(listMutations(db, { nodeId: logId, limit: 200 }).length, 0);
+  }
+
+  // Normal nodes are still journalled
+  addFact(db, 'regular-node', 'facts', 'still recorded');
+  assert.equal(listMutations(db, { nodeId: 'regular-node', limit: 200 }).length, 3);
+});
+
+test('upgrades existing v1 triggers in place on boot and prunes historical log-node rows', (t) => {
+  const db = makeDb(t);
+
+  // Simulate a v1 database: no meta table, un-filtered triggers that record log nodes
+  db.exec(`DROP TABLE IF EXISTS ${META_TABLE}`);
+  db.exec(`
+    DROP TRIGGER IF EXISTS mmj_asp_ins;
+    CREATE TRIGGER mmj_asp_ins AFTER INSERT ON aspects
+    BEGIN
+      INSERT INTO memory_mutations (at, tbl, op, row_id, node_id, aspect, before, after, writer)
+      VALUES (CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER), 'aspects', 'insert', CAST(NEW.id AS TEXT), NEW.node_id, NEW.name, NULL, json_object('node_id', NEW.node_id, 'name', NEW.name), NULL);
+    END;
+  `);
+
+  db.prepare("INSERT INTO nodes (id, label, type, description) VALUES ('spore-token-log', 'Token Log', 'log', '')").run();
+  // Under v1 trigger, inserting an aspect on spore-token-log writes a journal row
+  db.prepare("INSERT INTO aspects (node_id, name, weight) VALUES ('spore-token-log', 'daily', 5)").run();
+  assert.equal(listMutations(db, { nodeId: 'spore-token-log' }).length, 1);
+
+  // Boot runs ensureMutationJournal -> upgrades triggers to SCHEMA_VERSION
+  assert.equal(ensureMutationJournal(db), true);
+  const ver = db.prepare(`SELECT value FROM ${META_TABLE} WHERE key = 'schema_version'`).get();
+  assert.equal(Number(ver.value), SCHEMA_VERSION);
+
+  // New writes to spore-token-log are no longer journalled
+  db.prepare("INSERT INTO aspects (node_id, name, weight) VALUES ('spore-token-log', 'daily', 5)").run();
+  assert.equal(listMutations(db, { nodeId: 'spore-token-log' }).length, 1);
+
+  // Normal memory mutation is preserved when pruning cleans historical log-node rows
+  addFact(db, 'keep-me', 'facts', 'important fact');
+  const pruned = pruneMutations(db);
+  assert.equal(pruned, 1);
+  assert.equal(listMutations(db, { nodeId: 'spore-token-log' }).length, 0);
+  assert.equal(listMutations(db, { nodeId: 'keep-me' }).length, 3);
 });

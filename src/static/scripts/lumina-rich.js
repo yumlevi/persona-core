@@ -25,8 +25,15 @@
 
   /** Draw every placeholder under `root`, restyle action messages, settle answered widgets. */
   function process(root) {
+    if (!root || root.nodeType !== 1 || !root.isConnected) return false;
+    let touchedArtifacts = false;
+    let hydrated = false;
+
     // 1. Messages that are widget actions are shown as a quiet line, and remembered.
-    for (const bubble of root.querySelectorAll('.chat-msg.user:not([data-wchecked])')) {
+    const userBubbles = [];
+    if (root.matches?.('.chat-msg.user:not([data-wchecked])')) userBubbles.push(root);
+    for (const bubble of root.querySelectorAll('.chat-msg.user:not([data-wchecked])')) userBubbles.push(bubble);
+    for (const bubble of userBubbles) {
       bubble.dataset.wchecked = '1';
       const action = W.parseAction(bubble.textContent);
       if (!action) continue;
@@ -35,15 +42,33 @@
       bubble.classList.add('w-action');
       bubble.closest('.chat-row')?.classList.add('w-action-row');
     }
+
     // 2. Widget placeholders.
-    for (const slot of root.querySelectorAll('.w-slot')) {
+    const widgetSlots = [];
+    if (root.matches?.('.w-slot')) widgetSlots.push(root);
+    else for (const slot of root.querySelectorAll('.w-slot')) widgetSlots.push(slot);
+    for (const slot of widgetSlots) {
+      const parent = slot.parentNode;
       const tpl = document.createElement('template');
       tpl.innerHTML = W.render(decodeSpec(slot.dataset.wspec || '')).trim();
       slot.replaceWith(tpl.content);
+      if (parent && parent.nodeType === 1 && parent !== root) {
+        W.hydrate(parent);
+        hydrated = true;
+      }
     }
-    W.hydrate(root);
+    if (!hydrated && (widgetSlots.length || root.matches?.('.w, .w-chart') || root.querySelector('.w, .w-chart'))) {
+      W.hydrate(root);
+    }
+    if (userBubbles.length) {
+      W.hydrate(messages);
+    }
+
     // 3. Artifact placeholders.
-    for (const slot of root.querySelectorAll('.art-slot')) {
+    const artSlots = [];
+    if (root.matches?.('.art-slot')) artSlots.push(root);
+    else for (const slot of root.querySelectorAll('.art-slot')) artSlots.push(slot);
+    for (const slot of artSlots) {
       const id = slot.dataset.art;
       const v = Number(slot.dataset.v) || 0;
       const card = el('button', { class: 'art-card', type: 'button' });
@@ -51,31 +76,73 @@
       if (v) card.dataset.v = String(v);
       slot.replaceWith(card);
       fillCard(card);
+      touchedArtifacts = true;
     }
-    syncCards();
+    if (touchedArtifacts || root === messages) syncCards();
+    return touchedArtifacts;
   }
 
+  function shouldIgnoreAddedNode(node) {
+    if (!node || node.nodeType !== 1) return true;
+    if (node.id === 'lu-working' || node.id === 'lu-waiting' || node.id === 'chat-welcome') return true;
+    if (node.classList.contains('chat-tool-run')
+        || node.classList.contains('chat-tool-event')
+        || node.classList.contains('w-skel')
+        || node.classList.contains('chat-typing')) return true;
+    if (node.closest('#lu-working, #lu-waiting, .chat-tool-run')) return true;
+    return false;
+  }
+
+  const pendingRoots = new Set();
   let queued = false;
   let dirtyTimer = null;
-  const scheduleProcess = () => {
-    if (queued) return;
-    queued = true;
-    // Coalesce rapid streaming token mutations into a single RAF pass; if the tab is hidden,
-    // wait briefly so we don't spin synchronously on every character.
-    if (document.hidden) {
-      if (!dirtyTimer) dirtyTimer = setTimeout(() => { dirtyTimer = null; queued = false; process(messages); }, 250);
+  function flushPendingRoots() {
+    queued = false;
+    if (!pendingRoots.size) return;
+    const roots = Array.from(pendingRoots);
+    pendingRoots.clear();
+    if (roots.includes(messages)) {
+      process(messages);
       return;
     }
-    requestAnimationFrame(() => { queued = false; process(messages); });
+    const filtered = [];
+    for (const node of roots) {
+      if (!node || !node.isConnected) continue;
+      let ancestorQueued = false;
+      for (const other of roots) {
+        if (other !== node && other.isConnected && other.contains(node)) {
+          ancestorQueued = true;
+          break;
+        }
+      }
+      if (!ancestorQueued) filtered.push(node);
+    }
+    for (const node of filtered) process(node);
+  }
+  const scheduleProcess = (node) => {
+    if (node && node.nodeType === 1) pendingRoots.add(node);
+    if (!pendingRoots.size || queued) return;
+    queued = true;
+    // Coalesce rapid mutations into a single RAF pass; if the tab is hidden,
+    // wait briefly so we don't spin synchronously on every update.
+    if (document.hidden) {
+      if (!dirtyTimer) dirtyTimer = setTimeout(() => { dirtyTimer = null; flushPendingRoots(); }, 250);
+      return;
+    }
+    requestAnimationFrame(flushPendingRoots);
   };
   new MutationObserver((records) => {
-    // Only process when element nodes are added or replaced — skip pure text-node streaming ticks
-    // unless a placeholder/bubble was inserted or mutated.
+    // Only process added element subtrees that can contain user actions, widgets, or artifacts —
+    // skip pure text-node streaming ticks and working/tool-run DOM churn.
+    let added = false;
     for (const r of records) {
       for (const n of r.addedNodes) {
-        if (n.nodeType === 1) { scheduleProcess(); return; }
+        if (shouldIgnoreAddedNode(n)) continue;
+        pendingRoots.add(n);
+        added = true;
       }
     }
+    if (added) scheduleProcess();
   }).observe(messages, { childList: true, subtree: true });
 
   // A click on a switch or "Do it" is sent to the agent as a chat turn. The
@@ -540,7 +607,7 @@
     if (msg.type === 'chat:tool' && (msg.tool === 'artifact_create' || msg.tool === 'artifact_update')) startBuilding();
     else if (msg.type === 'chat:done' || msg.type === 'chat:error') finishTurn();
     else if (msg.type === 'chat:history') {
-      requestAnimationFrame(() => process(messages));
+      scheduleProcess(messages);
       loadList();
     }
   });

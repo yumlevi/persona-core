@@ -84,6 +84,22 @@ const DEFAULTS = {
   // recall search, fires only when enhancedRecall is on.
   recallModel: null,
   model: null, // DEPRECATED — backward compat; resolved to plannerModel at load time
+  /**
+   * Creator username authorized to use the private chatgpt-sub subscription
+   * provider and codex-sub plugin (`PERSONA_CHATGPT_SUB_USER` /
+   * `SPORE_CHATGPT_SUB_USER`). Null by default so the gate fails closed until
+   * explicitly configured by the operator.
+   */
+  chatgptSubUser: null,
+  /**
+   * Operator allowlist for the private chatgpt-sub provider: the
+   * `chatgpt-sub/<slug>` model ids that may be selected through Settings (tier
+   * models / routing presets) and served on a turn. Empty array = no operator
+   * restriction; a non-empty array means only those exact ids are accepted.
+   * Read by providers/profiles.js (settings selection, turn resolution and the
+   * live per-call verification). There is no per-chat model pin.
+   */
+  chatgptSubAllowedModels: [],
   embedder: null, // SPORE_EMBEDDER — active graph embedder provider name (e.g. gemma-300m, gemini)
   agentId: 'spore',
   /** Optional YYYY-MM-DD — authoritative "born" date for prompt tenure math (overrides graph node created). */
@@ -462,6 +478,13 @@ function loadConfigFresh() {
   if (_env('AUDIO_VLM_MODEL')) config.audioVlmModel = _env('AUDIO_VLM_MODEL');
   if (_env('RECALL_MODEL')) config.recallModel = _env('RECALL_MODEL');
   if (_env('EMBEDDER')) config.embedder = _env('EMBEDDER');
+  if (_env('CHATGPT_SUB_USER')) config.chatgptSubUser = _env('CHATGPT_SUB_USER').trim();
+  if (typeof config.chatgptSubUser === 'string') {
+    const subUser = config.chatgptSubUser.trim();
+    config.chatgptSubUser = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(subUser) ? subUser : null;
+  } else {
+    config.chatgptSubUser = null;
+  }
   if (_env('SUBAGENT_MAX_TOKENS')) config.subagentMaxTokens = parseInt(_env('SUBAGENT_MAX_TOKENS'), 10);
   if (_env('OPENAI_REASONING_EFFORT')) config.openaiReasoningEffort = _env('OPENAI_REASONING_EFFORT');
   if (_env('HEARTBEAT_MINUTES')) config.heartbeatIntervalMinutes = parseInt(_env('HEARTBEAT_MINUTES'), 10);
@@ -735,7 +758,8 @@ function loadConfigFresh() {
   // Super agent orchestration
   if (process.env.MANAGER_URL) config.managerUrl = process.env.MANAGER_URL;
   if (process.env.MANAGER_SERVICE_KEY) config.managerServiceKey = process.env.MANAGER_SERVICE_KEY;
-  if (!config.managerUrl) config.managerUrl = 'http://spore-manager:18900';
+  // Only infer the Docker Manager endpoint for installations with a service key.
+  if (!config.managerUrl && config.managerServiceKey) config.managerUrl = 'http://spore-manager:18900';
   if (!config.managerServiceKey) config.managerServiceKey = process.env.MANAGER_SERVICE_KEY || '';
 
   // Voice pipeline config

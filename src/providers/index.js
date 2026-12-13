@@ -27,6 +27,61 @@
 'use strict';
 
 // ---------------------------------------------------------------------------
+// Reserved model prefixes
+// ---------------------------------------------------------------------------
+//
+// A reserved prefix may only ever be served by the plugin that owns it. It is
+// never routed to another provider, never swapped for a fallback model, and a
+// missing or duplicated registration is an error rather than a silent
+// fall-through to the default (paid) backend.
+
+const RESERVED_MODEL_PREFIXES = Object.freeze(['chatgpt-sub']);
+
+/**
+ * The reserved prefix of a model string, or null when it is not reserved.
+ *
+ * Detection trims surrounding whitespace and case-folds the prefix, so an
+ * operator model string like ' chatgpt-sub/x' or 'CHATGPT-SUB/x' is still
+ * recognised as reserved and fails closed (the owning plugin rejects it)
+ * instead of falling through to the Anthropic default and a paid call.
+ */
+function reservedPrefixOf(model) {
+  const raw = String(model || '').trim();
+  const slash = raw.indexOf('/');
+  if (slash <= 0) return null;
+  const prefix = raw.slice(0, slash).trim().toLowerCase();
+  return RESERVED_MODEL_PREFIXES.includes(prefix) ? prefix : null;
+}
+
+function isReservedModel(model) {
+  return reservedPrefixOf(model) !== null;
+}
+
+/**
+ * The single plugin entry allowed to serve a reserved prefix.
+ * Throws when the owning plugin is not registered, or when more than one
+ * plugin claims the prefix (a collision must never be resolved by preference).
+ */
+function _reservedPluginEntry(model) {
+  const prefix = reservedPrefixOf(model);
+  if (!prefix) return null;
+  const entries = (_providerManager?.getProviders?.() || [])
+    .filter(entry => Array.isArray(entry?.prefixes) && entry.prefixes.includes(prefix));
+  if (entries.length === 0) {
+    throw new Error(
+      `Model '${model}' uses the reserved '${prefix}/' prefix, which only the ${prefix} plugin may serve, and no such provider is registered. Refusing to route it anywhere else.`
+    );
+  }
+  if (entries.length > 1) {
+    const owners = entries.map(e => `${e.pluginId || '?'}/${e.name || '?'}`).join(', ');
+    throw new Error(
+      `Model '${model}' uses the reserved '${prefix}/' prefix, which is claimed by more than one provider (${owners}). Refusing to route it.`
+    );
+  }
+  return entries[0];
+}
+
+// ---------------------------------------------------------------------------
 // Plugin walker — set by app.js after pluginManager.initAll().
 // ---------------------------------------------------------------------------
 
@@ -131,6 +186,15 @@ function stripPrefix(model) {
  *  or longest-prefix bare-name match (the fallback walker below). */
 function detectBackend(model, config = null) {
   if (!model) return 'none';
+  // A reserved prefix is only ever the backend of the plugin that owns it —
+  // never the bare-name walker, never the anthropic default.
+  if (reservedPrefixOf(model)) {
+    try {
+      return _reservedPluginEntry(model)?.name || 'none';
+    } catch {
+      return 'none';
+    }
+  }
   const pluginEntry = _resolvePluginProvider(model);
   if (pluginEntry) return pluginEntry.name;
   const slash = String(model || '').indexOf('/');
@@ -233,6 +297,36 @@ function _stripOptsProfile(opts) {
     return opts;
   }
   const { profile: _ignored, ...rest } = opts;
+  return rest;
+}
+
+/**
+ * Per-call options handed to the owning client.
+ *
+ * A reserved-prefix model may only be called with a live, per-call
+ * `authorizeInteractive` callback (never cached, never taken from the request
+ * body). Without one the call is refused outright. For every other model the
+ * callback is stripped so no authorization is ever leaked to another provider.
+ */
+function _clientCallOpts(model, cleanOpts) {
+  const hasAuthorize = !!cleanOpts
+    && typeof cleanOpts === 'object'
+    && typeof cleanOpts.authorizeInteractive === 'function';
+  if (isReservedModel(model)) {
+    if (!hasAuthorize) {
+      const err = new Error(
+        `Model '${model}' requires an interactive authorization for this turn; refusing to call it.`
+      );
+      err.code = 'forbidden';
+      throw err;
+    }
+    return cleanOpts;
+  }
+  if (!cleanOpts || typeof cleanOpts !== 'object'
+    || !Object.prototype.hasOwnProperty.call(cleanOpts, 'authorizeInteractive')) {
+    return cleanOpts;
+  }
+  const { authorizeInteractive: _ignored, ...rest } = cleanOpts;
   return rest;
 }
 
@@ -349,6 +443,13 @@ function createClientForModel(model, config) {
     for (const k of Object.keys(config.customProviders)) {
       _customProviderNames.add(k);
     }
+  }
+
+  // Reserved prefixes never fall through to another backend: a missing or
+  // duplicated owner throws here instead of silently reaching a paid API.
+  if (reservedPrefixOf(model)) {
+    const reservedEntry = _reservedPluginEntry(model);
+    return reservedEntry.factory(config);
   }
 
   // Slash-prefixed forms hit resolveProviderForModel first.
@@ -470,6 +571,12 @@ class MultiProvider {
    *    subcalls explicitly via tools).
    */
   _adaptRequest(params) {
+    // A reserved-prefix model is served exactly as asked: no tool stripping and
+    // no modality swap to another provider's model. The owning plugin rejects
+    // what it cannot serve, so an unsupported turn errors instead of silently
+    // running on a different (paid) backend.
+    if (reservedPrefixOf(params?.model)) return params;
+
     let adapted = params;
     const hasDedicatedVlmTiers = Boolean(
       this.config?.imageVlmModel
@@ -510,8 +617,9 @@ class MultiProvider {
         const cleanOpts = _stripOptsProfile(opts);
         const usageMeta = _usageMetaWithCallsite(meta);
         const effective = this.resolveRequest(clean);
+        const callOpts = _clientCallOpts(effective.model, cleanOpts);
         const client = this._clientFor(effective.model, profile);
-        const response = await client.messages.create(effective, cleanOpts);
+        const response = await client.messages.create(effective, callOpts);
         _recordUsage(effective, response, usageMeta);
         return response;
       },
@@ -520,9 +628,10 @@ class MultiProvider {
         const cleanOpts = _stripOptsProfile(opts);
         const usageMeta = _usageMetaWithCallsite(meta);
         const effective = this.resolveRequest(clean);
+        const callOpts = _clientCallOpts(effective.model, cleanOpts);
         const client = this._clientFor(effective.model, profile);
         if (typeof client.messages.stream === 'function') {
-          const stream = client.messages.stream(effective, cleanOpts);
+          const stream = client.messages.stream(effective, callOpts);
           if (stream && typeof stream.finalMessage === 'function') {
             const originalFinalMessage = stream.finalMessage.bind(stream);
             let recorded = false;
@@ -537,7 +646,7 @@ class MultiProvider {
           }
           return stream;
         }
-        const result = client.messages.create(effective, cleanOpts);
+        const result = client.messages.create(effective, callOpts);
         let recorded = false;
         return {
           finalMessage: async () => {
@@ -670,4 +779,7 @@ module.exports = {
   _hasImages,
   _hasForcedToolChoice,
   _inferCapabilities,
+  RESERVED_MODEL_PREFIXES,
+  reservedPrefixOf,
+  isReservedModel,
 };

@@ -1218,8 +1218,8 @@ test('cross-PC Desktop observer discovers online + offline CLI sessions with hos
   aliceDeskWs.send(JSON.stringify({ type: 'chat:clear', sessionId: remoteSid }));
   const aliceClearDenied = await aliceDeskWs.waitFor((m) => m.type === 'chat:error' && m.sessionId === remoteSid);
   assert.match(aliceClearDenied.error, /access denied/i);
-  const tkatoMsgCountAfterAliceClear = sessions.db.prepare('SELECT count(*) AS c FROM messages WHERE session_key = ?').get(`channel:${remoteSid}`).c;
-  assert.equal(tkatoMsgCountAfterAliceClear, 2, 'cross-user chat:clear must not delete devuser messages');
+  const devUserMsgCountAfterAliceClear = sessions.db.prepare('SELECT count(*) AS c FROM messages WHERE session_key = ?').get(`channel:${remoteSid}`).c;
+  assert.equal(devUserMsgCountAfterAliceClear, 2, 'cross-user chat:clear must not delete devuser messages');
 
   aliceDeskWs.send(JSON.stringify({ type: 'wakeup:cancel', sessionId: remoteSid, wakeupId: 999 }));
   const aliceWakeDenied = await aliceDeskWs.waitFor((m) => m.type === 'wakeup:cancel:ack' && m.ok === false);

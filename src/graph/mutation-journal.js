@@ -22,7 +22,14 @@
 //   pruneMutations(db, limits)      keep the journal bounded
 
 const TABLE = 'memory_mutations';
-const SCHEMA_VERSION = 1;
+const META_TABLE = 'memory_mutations_meta';
+const SCHEMA_VERSION = 2;
+
+// Internal high-churn log nodes maintained by graph/feed.js (token rollups & activity feed).
+// They are not agent memory and should not flood the mutation journal.
+const EXCLUDED_NODE_IDS = ['spore-token-log', 'spore-activity-log'];
+const EXCLUDED_SQL_LIST = EXCLUDED_NODE_IDS.map(id => `'${id}'`).join(', ');
+const NOT_EXCLUDED = (expr) => `(${expr} IS NULL OR ${expr} NOT IN (${EXCLUDED_SQL_LIST}))`;
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS ${TABLE} (
@@ -42,6 +49,10 @@ CREATE TABLE IF NOT EXISTS ${TABLE} (
 );
 CREATE INDEX IF NOT EXISTS idx_${TABLE}_node ON ${TABLE}(node_id, id);
 CREATE INDEX IF NOT EXISTS idx_${TABLE}_row ON ${TABLE}(tbl, row_id, id);
+CREATE TABLE IF NOT EXISTS ${META_TABLE} (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 `;
 
 const NOW_MS = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
@@ -53,6 +64,13 @@ const nodeJson = (r) => `json_object('label', ${r}.label, 'type', ${r}.type, 'de
 const aspectJson = (r) => `json_object('node_id', ${r}.node_id, 'name', ${r}.name, 'weight', ${r}.weight, 'extracted_with', ${r}.extracted_with)`;
 const edgeJson = (r) => `json_object('source', ${r}.source, 'target', ${r}.target, 'type', ${r}.type, 'weight', ${r}.weight, 'extracted_with', ${r}.extracted_with, 'confidence', ${r}.confidence)`;
 
+const TRIGGER_NAMES = [
+  'mmj_attr_ins', 'mmj_attr_upd', 'mmj_attr_del',
+  'mmj_asp_ins', 'mmj_asp_upd', 'mmj_asp_del',
+  'mmj_node_ins', 'mmj_node_upd', 'mmj_node_del',
+  'mmj_edge_ins', 'mmj_edge_del',
+];
+
 function trigger(name, timing, event, table, when, values) {
   return `CREATE TRIGGER IF NOT EXISTS mmj_${name} ${timing} ${event} ON ${table}${when ? ` WHEN ${when}` : ''}
 BEGIN
@@ -63,47 +81,65 @@ END;`;
 
 const TRIGGERS_SQL = [
   // attributes: the facts themselves
-  trigger('attr_ins', 'AFTER', 'INSERT', 'attributes', null,
+  trigger('attr_ins', 'AFTER', 'INSERT', 'attributes',
+    NOT_EXCLUDED(ASPECT_NODE('NEW')),
     `'insert', CAST(NEW.id AS TEXT), ${ASPECT_NODE('NEW')}, ${ASPECT_NAME('NEW')}, NULL, ${attrJson('NEW')}, COALESCE(NEW.extracted_with, NEW.source)`),
   trigger('attr_upd', 'AFTER', 'UPDATE OF content, importance, event_date, aspect_id', 'attributes',
-    'OLD.content IS NOT NEW.content OR OLD.importance IS NOT NEW.importance OR OLD.event_date IS NOT NEW.event_date OR OLD.aspect_id IS NOT NEW.aspect_id',
+    `(OLD.content IS NOT NEW.content OR OLD.importance IS NOT NEW.importance OR OLD.event_date IS NOT NEW.event_date OR OLD.aspect_id IS NOT NEW.aspect_id) AND ${NOT_EXCLUDED(ASPECT_NODE('NEW'))} AND ${NOT_EXCLUDED(ASPECT_NODE('OLD'))}`,
     `'update', CAST(NEW.id AS TEXT), ${ASPECT_NODE('NEW')}, ${ASPECT_NAME('NEW')}, ${attrJson('OLD')}, ${attrJson('NEW')}, COALESCE(NEW.extracted_with, NEW.source)`),
-  trigger('attr_del', 'BEFORE', 'DELETE', 'attributes', null,
+  trigger('attr_del', 'BEFORE', 'DELETE', 'attributes',
+    NOT_EXCLUDED(ASPECT_NODE('OLD')),
     `'delete', CAST(OLD.id AS TEXT), ${ASPECT_NODE('OLD')}, ${ASPECT_NAME('OLD')}, ${attrJson('OLD')}, NULL, NULL`),
 
   // aspects: the facets facts hang from
-  trigger('asp_ins', 'AFTER', 'INSERT', 'aspects', null,
+  trigger('asp_ins', 'AFTER', 'INSERT', 'aspects',
+    NOT_EXCLUDED('NEW.node_id'),
     `'insert', CAST(NEW.id AS TEXT), NEW.node_id, NEW.name, NULL, ${aspectJson('NEW')}, NEW.extracted_with`),
   trigger('asp_upd', 'AFTER', 'UPDATE OF name, weight, node_id', 'aspects',
-    'OLD.name IS NOT NEW.name OR OLD.weight IS NOT NEW.weight OR OLD.node_id IS NOT NEW.node_id',
+    `(OLD.name IS NOT NEW.name OR OLD.weight IS NOT NEW.weight OR OLD.node_id IS NOT NEW.node_id) AND ${NOT_EXCLUDED('NEW.node_id')} AND ${NOT_EXCLUDED('OLD.node_id')}`,
     `'update', CAST(NEW.id AS TEXT), NEW.node_id, NEW.name, ${aspectJson('OLD')}, ${aspectJson('NEW')}, NEW.extracted_with`),
-  trigger('asp_del', 'BEFORE', 'DELETE', 'aspects', null,
+  trigger('asp_del', 'BEFORE', 'DELETE', 'aspects',
+    NOT_EXCLUDED('OLD.node_id'),
     `'delete', CAST(OLD.id AS TEXT), OLD.node_id, OLD.name, ${aspectJson('OLD')}, NULL, NULL`),
 
   // nodes: the entities
-  trigger('node_ins', 'AFTER', 'INSERT', 'nodes', null,
+  trigger('node_ins', 'AFTER', 'INSERT', 'nodes',
+    NOT_EXCLUDED('NEW.id'),
     `'insert', NEW.id, NEW.id, NULL, NULL, ${nodeJson('NEW')}, NEW.extracted_with`),
   trigger('node_upd', 'AFTER', 'UPDATE OF label, type, description, importance', 'nodes',
-    'OLD.label IS NOT NEW.label OR OLD.type IS NOT NEW.type OR OLD.description IS NOT NEW.description OR OLD.importance IS NOT NEW.importance',
+    `(OLD.label IS NOT NEW.label OR OLD.type IS NOT NEW.type OR OLD.description IS NOT NEW.description OR OLD.importance IS NOT NEW.importance) AND ${NOT_EXCLUDED('NEW.id')}`,
     `'update', NEW.id, NEW.id, NULL, ${nodeJson('OLD')}, ${nodeJson('NEW')}, NEW.extracted_with`),
-  trigger('node_del', 'BEFORE', 'DELETE', 'nodes', null,
+  trigger('node_del', 'BEFORE', 'DELETE', 'nodes',
+    NOT_EXCLUDED('OLD.id'),
     `'delete', OLD.id, OLD.id, NULL, ${nodeJson('OLD')}, NULL, NULL`),
 
   // edges: the relationships
-  trigger('edge_ins', 'AFTER', 'INSERT', 'edges', null,
+  trigger('edge_ins', 'AFTER', 'INSERT', 'edges',
+    `${NOT_EXCLUDED('NEW.source')} AND ${NOT_EXCLUDED('NEW.target')}`,
     `'insert', CAST(NEW.id AS TEXT), NEW.source, NULL, NULL, ${edgeJson('NEW')}, NEW.extracted_with`),
-  trigger('edge_del', 'BEFORE', 'DELETE', 'edges', null,
+  trigger('edge_del', 'BEFORE', 'DELETE', 'edges',
+    `${NOT_EXCLUDED('OLD.source')} AND ${NOT_EXCLUDED('OLD.target')}`,
     `'delete', CAST(OLD.id AS TEXT), OLD.source, NULL, ${edgeJson('OLD')}, NULL, NULL`),
 ].join('\n');
+
+const DROP_TRIGGERS_SQL = TRIGGER_NAMES.map(name => `DROP TRIGGER IF EXISTS ${name};`).join('\n');
 
 function tableExists(db, name) {
   return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
 }
 
+function getInstalledSchemaVersion(db) {
+  if (!tableExists(db, META_TABLE)) return 0;
+  const row = db.prepare(`SELECT value FROM ${META_TABLE} WHERE key = 'schema_version'`).get();
+  const n = row ? Number(row.value) : 0;
+  return Number.isFinite(n) ? n : 0;
+}
+
 /**
  * Create the journal table and its triggers. Safe to call on every boot and
- * on every graph. Returns false when the database is not a graph (no nodes
- * table) or the journal could not be installed.
+ * on every graph. Upgrades triggers in place when SCHEMA_VERSION advances.
+ * Returns false when the database is not a graph (no nodes table) or the
+ * journal could not be installed.
  */
 function ensureMutationJournal(db, log = null) {
   try {
@@ -112,7 +148,22 @@ function ensureMutationJournal(db, log = null) {
       if (!tableExists(db, t)) return false;
     }
     db.exec(SCHEMA_SQL);
-    db.exec(TRIGGERS_SQL);
+    const currentVersion = getInstalledSchemaVersion(db);
+    if (currentVersion < SCHEMA_VERSION) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        db.exec(DROP_TRIGGERS_SQL);
+        db.exec(TRIGGERS_SQL);
+        db.prepare(`INSERT OR REPLACE INTO ${META_TABLE} (key, value) VALUES ('schema_version', ?)`).run(String(SCHEMA_VERSION));
+        db.exec('COMMIT');
+      } catch (inner) {
+        try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+        throw inner;
+      }
+    } else {
+      // Ensure any missing trigger is recreated (idempotent)
+      db.exec(TRIGGERS_SQL);
+    }
     return true;
   } catch (e) {
     log?.warn?.(`[journal] could not install the mutation journal: ${e.message}`);
@@ -258,18 +309,39 @@ function rollbackMutation(db, id, { reason = '' } = {}) {
   return { ok: true, action, mutation: describe({ ...row, rolled_back: 1 }) };
 }
 
-/** Keep the journal bounded: drop entries older than maxAgeDays beyond the newest keepRows. */
+/**
+ * Keep the journal bounded:
+ *   1. Drop any leftover entries for excluded internal log nodes (e.g. from v1 triggers).
+ *   2. Drop entries older than maxAgeDays beyond the newest keepRows.
+ */
 function pruneMutations(db, { keepRows = 50000, maxAgeDays = 180 } = {}) {
   try {
     if (!db || !tableExists(db, TABLE)) return 0;
+    let deleted = 0;
+    deleted += Number(
+      db.prepare(`DELETE FROM ${TABLE} WHERE node_id IN (${EXCLUDED_SQL_LIST})`).run().changes
+    ) || 0;
     const newest = db.prepare(`SELECT MAX(id) AS id FROM ${TABLE}`).get()?.id || 0;
     const cutoffId = newest - keepRows;
-    if (cutoffId <= 0) return 0;
-    const cutoffAt = Date.now() - maxAgeDays * 86400000;
-    return Number(db.prepare(`DELETE FROM ${TABLE} WHERE id <= ? AND at < ?`).run(cutoffId, cutoffAt).changes) || 0;
+    if (cutoffId > 0) {
+      const cutoffAt = Date.now() - maxAgeDays * 86400000;
+      deleted += Number(
+        db.prepare(`DELETE FROM ${TABLE} WHERE id <= ? AND at < ?`).run(cutoffId, cutoffAt).changes
+      ) || 0;
+    }
+    return deleted;
   } catch {
     return 0;
   }
 }
 
-module.exports = { TABLE, SCHEMA_VERSION, ensureMutationJournal, listMutations, rollbackMutation, pruneMutations };
+module.exports = {
+  TABLE,
+  META_TABLE,
+  SCHEMA_VERSION,
+  EXCLUDED_NODE_IDS,
+  ensureMutationJournal,
+  listMutations,
+  rollbackMutation,
+  pruneMutations,
+};

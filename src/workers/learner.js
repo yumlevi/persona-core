@@ -32,7 +32,7 @@ const EXTRACTION_PROMPT = `You are a knowledge extraction system. Given a conver
 **Wall clock (UTC):** {OBSERVATION_TIME_UTC}
 For time-sensitive facts, ALWAYS use ISO dates (YYYY-MM-DD) — never vague "today", "yesterday", "next week". Convert relative dates to absolute using the wall clock.
 
-**NEVER extract:** facts about the agent's own age/tenure/"N days old" (computed at runtime), or operational details about which tools were called, how tasks were delegated, or the mechanics of how information was found. However, DO extract factual knowledge that was discovered or researched (e.g. "Remotion 5.0 supports WebGPU rendering", "best Thai restaurant in the area is Pad Thai Palace") — the knowledge itself matters, not how it was obtained.
+**NEVER extract:** facts about the agent's own age/tenure/"N days old" (computed at runtime), operational details about which tools were called, how tasks were delegated, or the mechanics of how information was found, OR **assistant refusals / policy declinations** (e.g. "Persona declined to...", "the assistant refused to...", "cannot help scrape/download/bypass...", "suggested official API / licensed alternatives instead", "stopped at metadata because streams are copyrighted"). Model refusals are transient per-model artifacts, NEVER durable facts, decisions, or scope rules — do not record them on any entity, project, or agent node. However, DO extract factual knowledge that was discovered or researched (e.g. "Remotion 5.0 supports WebGPU rendering", "best Thai restaurant in the area is Pad Thai Palace") — the knowledge itself matters, not how it was obtained.
 
 Current graph context (what is already known):
 <graph>
@@ -171,6 +171,31 @@ const { isRuleShaped } = require('../graph/prompt-sections');
 function learnerMayNotWrite(aspectName, ...texts) {
   if (PERSONALITY_ASPECTS.has(String(aspectName || '').toLowerCase())) return true;
   return texts.some(text => isRuleShaped(aspectName, text));
+}
+
+// Model safety/policy refusals are transient per-model artifacts, not durable
+// knowledge. Recording them in the graph (or episodes) primes future turns and
+// even different models to repeat the same refusal.
+const ASSISTANT_REFUSAL_RE = /(?:^|\n|\s)(?:sorry,?\s+i\s+can(?:'|’)?t|sorry,?\s+i\s+cannot|i\s+can(?:'|’)?t\s+(?:help|assist|fulfill|comply|build|probe|download|scrape|pull|bypass|work\s+around)\b|i\s+cannot\s+(?:help|assist|fulfill|comply|build|probe|download|scrape|pull|bypass|work\s+around)\b|i(?:'|’)?m\s+not\s+going\s+to\s+(?:pull|download|scrape|build|help|assist|rip)\b|i\s+won(?:'|’)?t\s+(?:pull|download|scrape|build|rip)\b|that(?:'|’)?s\s+(?:the\s+one\s+thing\s+i\s+won(?:'|’)?t\s+do|where\s+i\s+draw\s+the\s+line)|i(?:'|’)?ll\s+(?:pass\s+on\s+that|sit\s+out)|the\s+model\s+stopped\s+this\s+request\s+with\s+a\s+safety\s+refusal)/i;
+const REFUSAL_ATTR_RE = /(?:\b(?:persona|spore|the\s+assistant|assistant|agent|model)\s+(?:declined|refused|would\s+not|won(?:'|’)?t|cannot|can(?:'|’)?t)\s+(?:to\s+)?(?:assist|help|probe|scrape|download|pull|build|bypass|fulfill|comply|rip)\b|\b(?:declined|refused)\s+(?:the\s+)?(?:download|scraping|request|test)\b|\boffered\s+as\s+the\s+alternative\s+to\s+the\s+declined\b|\bmedia\s+streams\s+are\s+copyrighted\s+payload\b|\bsafety\s+refusal\b)/i;
+
+function isRefusalResponse(assistantText) {
+  const s = String(assistantText || '').trim();
+  if (!s) return false;
+  // Check the opening portion (refusals lead with the declination) and the
+  // full text for explicit safety-refusal boilerplate. Long multi-paragraph
+  // technical replies that merely mention a refusal in passing should not match
+  // unless they open with a refusal.
+  const head = s.slice(0, 320);
+  if (ASSISTANT_REFUSAL_RE.test(head)) return true;
+  if (/the\s+model\s+stopped\s+this\s+request\s+with\s+a\s+safety\s+refusal/i.test(s)) return true;
+  return false;
+}
+
+function isRefusalAttribute(content) {
+  const s = String(content || '').trim();
+  if (!s) return false;
+  return REFUSAL_ATTR_RE.test(s) || ASSISTANT_REFUSAL_RE.test(s.slice(0, 220));
 }
 
 const PERSONALITY_ASPECTS = new Set(['identity', 'voice', 'personality', 'communication', 'hard_rules', 'startup_rules', 'rules', 'constraints']);
@@ -554,6 +579,13 @@ class Learner {
       if (exchange.length < minChars) {
         this.stats.skipped++;
         graphEvents.emit('change', { op: 'learner:skip', reason: 'exchange-too-short', source: 'learner' });
+        continue;
+      }
+
+      if (scopedOpts.refusal === true || isRefusalResponse(assistantResponse)) {
+        this.stats.skipped++;
+        this.log.info('[learner] Skipped extraction — assistant refusal (refusals are never learned)');
+        graphEvents.emit('change', { op: 'learner:skip', reason: 'assistant-refusal', source: 'learner' });
         continue;
       }
 
@@ -1802,6 +1834,10 @@ The JSON schema for updates becomes:
             this.log.debug(`[learner] Skipping operational noise: ${trimmed.substring(0, 80)}`);
             continue;
           }
+          if (isRefusalAttribute(trimmed)) {
+            this.log.debug(`[learner] Skipping refusal attribute on ${nodeId}/${asp.name}: ${trimmed.substring(0, 80)}`);
+            continue;
+          }
           const lower = trimmed.toLowerCase();
 
           const isDuplicate = existingAttrs.some(ex => {
@@ -1860,6 +1896,10 @@ The JSON schema for updates becomes:
         if (!upd.nodeId || !upd.aspectName || !upd.old || !upd.new) continue;
         const trimmedNew = upd.new.trim();
         if (trimmedNew.length < 3 || trimmedNew.length > MAX_ATTR_LENGTH) continue;
+        if (isRefusalAttribute(trimmedNew)) {
+          this.log.debug(`[learner] Skipping refusal update on ${upd.nodeId}/${upd.aspectName}: ${trimmedNew.substring(0, 80)}`);
+          continue;
+        }
 
         const rawNodeId = upd.nodeId.toLowerCase().replace(/\s+/g, '-');
         const { db: updDb, isShared: updIsShared } = this._getTargetDb(upd.target);
@@ -2726,4 +2766,4 @@ ${structuredTemplate}`;
   }
 }
 
-module.exports = { Learner };
+module.exports = { Learner, isRefusalResponse, isRefusalAttribute };

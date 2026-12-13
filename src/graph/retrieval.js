@@ -598,10 +598,15 @@ function applyRetrievalMixin(GraphContext) {
         fallbackModel = null;
       }
     }
-    const model = overrideModels?.recall
-      || overrideModels?.casual
-      || overrideModels?.normal
-      || fallbackModel;
+    // Recall reranking is a background, tool-internal call with no interactive
+    // authorization: it may never resolve a reserved chatgpt-sub model.
+    const { firstNonSubscriptionModel } = require('../providers/profiles');
+    const model = firstNonSubscriptionModel([
+      overrideModels?.recall,
+      overrideModels?.casual,
+      overrideModels?.normal,
+      fallbackModel,
+    ]);
     return { authProfile, model };
   }
 

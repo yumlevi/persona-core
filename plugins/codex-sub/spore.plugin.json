@@ -1,0 +1,8 @@
+{
+  "id": "codex-sub",
+  "name": "ChatGPT subscription",
+  "description": "Private ChatGPT sign-in and interactive web chat via the official Codex app-server, available across chat profiles.",
+  "version": "0.2.0",
+  "kind": "system",
+  "entry": "./index.js"
+}

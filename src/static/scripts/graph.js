@@ -37,22 +37,26 @@ function handleGraphEvent(evt) {
     if (evt.edge) pendingAnimations.newEdges.push(evt.edge);
   } else if (evt.op === 'node:delete') {
     const nid = evt.nodeId;
-    if (nid && gNodes) {
+    if (_isGraphCanvasVisible() && nid && gNodes) {
       gNodes.selectAll('g').filter(d => d.id === nid).classed('node-deleting', true);
       if (gLinks) {
         gLinks.selectAll('line').filter(d => d.source.id === nid || d.target.id === nid).classed('edge-deleting', true);
       }
+      setTimeout(() => queueGraphRefresh({ delay: 200, minInterval: 1200 }), 1300);
+    } else {
+      queueGraphRefresh({ delay: 200, minInterval: 1200 });
     }
-    setTimeout(() => queueGraphRefresh({ delay: 200, minInterval: 1200 }), 1300);
   } else if (evt.op === 'edge:delete') {
-    if (evt.edge && gLinks) {
+    if (_isGraphCanvasVisible() && evt.edge && gLinks) {
       gLinks.selectAll('line')
         .filter(d => d.source.id === evt.edge.source && d.target.id === evt.edge.target && d.type === evt.edge.type)
         .classed('edge-deleting', true);
+      setTimeout(() => queueGraphRefresh({ delay: 200, minInterval: 1200 }), 1100);
+    } else {
+      queueGraphRefresh({ delay: 200, minInterval: 1200 });
     }
-    setTimeout(() => queueGraphRefresh({ delay: 200, minInterval: 1200 }), 1100);
   } else if (evt.op === 'node:accessed') {
-    _queueNodeAccessPulse(evt.nodeIds || []);
+    if (_isGraphCanvasVisible()) _queueNodeAccessPulse(evt.nodeIds || []);
   }
 }
 
@@ -78,6 +82,7 @@ const pendingAnimations = { newNodes: new Set(), pulseNodes: new Set(), newEdges
 let refreshTimer = null;
 let refreshInFlight = false;
 let refreshPending = false;
+let _graphRefreshDeferredWhileHidden = false;
 let lastGraphRefreshAt = 0;
 let simLinks = [];
 const _pendingNodeAccessPulseIds = new Set();
@@ -85,6 +90,69 @@ let _nodeAccessPulseTimer = null;
 let _lastNodeAccessPulseAt = 0;
 const _pendingEdgeConnectLines = new Set();
 let _edgeConnectRaf = null;
+
+function _isGraphCanvasVisible() {
+  if (document.hidden) return false;
+  const body = document.body;
+  if (!body) return false;
+  const html = document.documentElement;
+  if (html && html.classList.contains('lumina-on')) {
+    if (body.dataset.view !== 'graphs' || body.dataset.gmode !== 'legacy') return false;
+  }
+  if (body.classList.contains('m-view-chat') || body.classList.contains('m-view-settings')) {
+    return false;
+  }
+  const canvas = document.getElementById('canvas');
+  if (!canvas || !canvas.isConnected) return false;
+  if (canvas.classList.contains('cv-tab-active')) return false;
+  const style = window.getComputedStyle(canvas);
+  if (style.display === 'none' || style.visibility === 'hidden') return false;
+  return canvas.getClientRects().length > 0;
+}
+
+function _isEventLogVisible() {
+  const widget = document.getElementById('event-log');
+  if (!widget || !widget.isConnected || widget.hidden) return false;
+  if (widget.getClientRects().length === 0) return false;
+  const style = window.getComputedStyle(widget);
+  return style.display !== 'none' && style.visibility !== 'hidden';
+}
+
+function _flushDeferredGraphRefresh() {
+  if (!_isGraphCanvasVisible()) return;
+  if (typeof window._selfAnimResume === 'function') window._selfAnimResume();
+  if (!_graphRefreshDeferredWhileHidden) return;
+  _graphRefreshDeferredWhileHidden = false;
+  queueGraphRefresh({ delay: 80, minInterval: 0 });
+}
+
+function _watchGraphCanvasVisibility() {
+  const sync = () => {
+    if (_isGraphCanvasVisible()) {
+      _flushDeferredGraphRefresh();
+    } else if (refreshTimer) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+      _graphRefreshDeferredWhileHidden = true;
+    }
+  };
+  document.addEventListener('visibilitychange', sync);
+  if (typeof MutationObserver === 'function') {
+    const mo = new MutationObserver(sync);
+    if (document.body) {
+      mo.observe(document.body, { attributes: true, attributeFilter: ['data-view', 'data-gmode', 'class'] });
+    }
+    const canvas = document.getElementById('canvas');
+    if (canvas) {
+      mo.observe(canvas, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    }
+  }
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', _watchGraphCanvasVisibility, { once: true });
+} else {
+  _watchGraphCanvasVisibility();
+}
 
 let _graphNodePerformanceMetricViz = !!window.__sporeNodePerformanceMetricViz;
 
@@ -842,11 +910,26 @@ function _queueGraphRefreshDelay(opts = {}) {
 }
 
 function queueGraphRefresh(opts = {}) {
+  if (!_isGraphCanvasVisible()) {
+    _graphRefreshDeferredWhileHidden = true;
+    refreshPending = true;
+    if (refreshTimer) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
+    return;
+  }
+  _graphRefreshDeferredWhileHidden = false;
   refreshPending = true;
   if (refreshTimer) return;
   const wait = _queueGraphRefreshDelay(opts);
   refreshTimer = setTimeout(async () => {
     refreshTimer = null;
+    if (!_isGraphCanvasVisible()) {
+      _graphRefreshDeferredWhileHidden = true;
+      refreshPending = true;
+      return;
+    }
     if (refreshInFlight) {
       queueGraphRefresh({ delay: 900, minInterval: 1500 });
       return;
@@ -856,6 +939,11 @@ function queueGraphRefresh(opts = {}) {
     lastGraphRefreshAt = Date.now();
     try {
       const data = await fetchGraph();
+      if (!_isGraphCanvasVisible()) {
+        _graphRefreshDeferredWhileHidden = true;
+        refreshPending = true;
+        return;
+      }
       const anims = { newNodes: new Set(pendingAnimations.newNodes), pulseNodes: new Set(pendingAnimations.pulseNodes), newEdges: [...pendingAnimations.newEdges] };
       pendingAnimations.newNodes.clear();
       pendingAnimations.pulseNodes.clear();
@@ -874,6 +962,10 @@ function queueGraphRefresh(opts = {}) {
 
 function _runNodeAccessPulse() {
   _nodeAccessPulseTimer = null;
+  if (!_isGraphCanvasVisible()) {
+    _pendingNodeAccessPulseIds.clear();
+    return;
+  }
   if (!gNodes || !_pendingNodeAccessPulseIds.size) return;
   const ids = new Set(_pendingNodeAccessPulseIds);
   _pendingNodeAccessPulseIds.clear();
@@ -896,7 +988,7 @@ function _runNodeAccessPulse() {
 }
 
 function _queueNodeAccessPulse(ids = []) {
-  if (!ids?.length || !gNodes) return;
+  if (!ids?.length || !gNodes || !_isGraphCanvasVisible()) return;
   for (const id of ids) if (id) _pendingNodeAccessPulseIds.add(id);
   if (_nodeAccessPulseTimer) return;
   const since = Date.now() - _lastNodeAccessPulseAt;
@@ -1886,6 +1978,7 @@ function _eventLogRowHtml(entry, asIdle = false) {
 }
 
 function _eventLogRenderStack() {
+  if (!_isEventLogVisible()) return;
   const stack = document.getElementById('event-log-stack');
   if (!stack) return;
   if (!_eventLogStack.length) {
@@ -1899,9 +1992,18 @@ function _eventLogRenderStack() {
   stack.style.setProperty('--row-count', String(_eventLogStack.length));
 }
 
+let _lastEventLogStatusKey = null;
 function setEventLogStatus(status) {
   const widget = document.getElementById('event-log');
-  if (!widget) return;
+  if (!widget || !_isEventLogVisible()) return;
+  const text = typeof status === 'string' ? status : (status?.detail || '');
+  const op = typeof status === 'object' && status?.op ? String(status.op) : 'chat';
+  const source = typeof status === 'object' && status?.source ? String(status.source) : '';
+  const graph = typeof status === 'object' ? _eventLogGraphLabel(status) : '';
+  const key = text ? `${op}|${source}|${graph}|${String(text).slice(0, 140)}` : '';
+  if (key === _lastEventLogStatusKey) return;
+  _lastEventLogStatusKey = key;
+
   let row = document.getElementById('event-log-status');
   if (!row) {
     row = document.createElement('div');
@@ -1910,7 +2012,6 @@ function setEventLogStatus(status) {
     widget.insertBefore(row, stack || widget.firstChild);
   }
 
-  const text = typeof status === 'string' ? status : (status?.detail || '');
   if (!text) {
     widget.classList.remove('has-status');
     row.innerHTML = '';
@@ -1919,9 +2020,6 @@ function setEventLogStatus(status) {
     return;
   }
 
-  const op = typeof status === 'object' && status?.op ? String(status.op) : 'chat';
-  const source = typeof status === 'object' && status?.source ? String(status.source) : '';
-  const graph = typeof status === 'object' ? _eventLogGraphLabel(status) : '';
   row.innerHTML = _eventLogRowHtml({ op, detail: String(text).slice(0, 140), source, graph });
   widget.classList.add('has-status', 'has-activity');
   if (_eventLogStatusTimer) clearTimeout(_eventLogStatusTimer);
@@ -1935,6 +2033,7 @@ window.setEventLogStatus = setEventLogStatus;
 function _eventLogBumpStack(entry) {
   _eventLogStack.push(entry);
   while (_eventLogStack.length > EVENT_LOG_STACK_MAX) _eventLogStack.shift();
+  if (!_isEventLogVisible()) return;
   _eventLogRenderStack();
   const widget = document.getElementById('event-log');
   if (widget) widget.classList.add('has-activity');

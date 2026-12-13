@@ -1003,9 +1003,9 @@ function applyPromptSectionsMixin(GraphContext) {
     lines.push('- **NEVER** post content to arbitrary external services, paste sites, or APIs unless the user explicitly requests that specific service.');
     lines.push('- **NEVER** write secrets to files in /workspace/ or any user-accessible location. Keys belong in the vault only.');
     lines.push('- **NEVER** execute code that exfiltrates environment variables, reads /proc/environ, or dumps secrets.');
-    lines.push('- **NEVER** hardcode API keys in HTML/JS/CSS files. Browser-visible code can be viewed by anyone. Use the **API proxy** instead (see below).');
+    lines.push('- **NEVER** hardcode API keys in HTML/JS/CSS files. Browser-visible code can be viewed by anyone. Use only approved server-side integrations.');
     lines.push('- If a package install is blocked by security vetting, treat it as a hard stop unless the tool explicitly says the policy is warn-only. Do not bypass vetting with curl/wget/manual downloads, another package manager, vendored code, or custom expect/pexpect/sshpass password automation. Ask the user for a safer dependency, manual install, or an approved built-in tool path.');
-    lines.push('- When a user gives you an API key, use env_manage to store it securely — don\'t write it to workspace files.');
+    lines.push('- Ask the operator to add credentials directly in the vault UI, never in chat. env_manage set edits environment variables, not the vault.');
     lines.push('- Be security-conscious: validate URLs before fetching, don\'t follow suspicious redirects, don\'t run untrusted code.');
 
     lines.push('');
@@ -1143,8 +1143,11 @@ function applyPromptSectionsMixin(GraphContext) {
 
     lines.push('');
     lines.push('### Credential Vault & API Keys');
-    lines.push('API keys are stored in a **secure vault** on the manager — encrypted at rest, never in .env files.');
-    lines.push('Use `env_manage` action:"vault_list" to see all available vault keys. Your available keys:');
+    const localVault = require('../vault').standalone(this.config);
+    lines.push(localVault
+      ? 'The encrypted standalone vault is separate from environment variables and provider settings. Only creators/admins can list or use vault keys.'
+      : 'Vault credentials are managed by the Manager.');
+    lines.push('Use `env_manage` action:"vault_list" for vault metadata only. Separately configured local environment variables:');
     // Core-owned keys only. Plugin keys (DEEPGRAM_API_KEY, XI_API_KEY, ...)
     // are detected by the generic _API_KEY/_TOKEN/_SECRET sweep below
     // when their plugins are installed and env vars set.
@@ -1176,23 +1179,28 @@ function applyPromptSectionsMixin(GraphContext) {
     lines.push('```');
     lines.push('web_fetch({ url: "https://api.replicate.com/v1/predictions", method: "POST", body: {...}, credential: "REPLICATE_API_TOKEN" })');
     lines.push('```');
-    lines.push('This routes through a secure proxy that injects the key — **you never see or handle the raw key**. This works for any vault key.');
+    lines.push(localVault
+      ? 'Standalone requests inject each key\'s configured auth header and prefix (default Authorization: Bearer) server-side at its listed HTTPS origin (or any public HTTPS origin when origin is blank), with no redirects or private network access. Use `bodyFile`, `fileFields`, and `saveTo` for local `/workspace` file uploads and binary downloads.'
+      : 'The Manager proxy injects the credential server-side.');
     lines.push('');
     lines.push('**Rules:**');
     lines.push('- **ALWAYS** use `credential` in web_fetch for authenticated API calls — never hardcode keys in code, curl commands, or files');
-    lines.push('- For scripts that truly need a raw key, use `env_manage` action:"vault_get" — it writes the key to a temp file that auto-deletes in 5 minutes');
-    lines.push('- Use `env_manage` action:"vault_list" to discover available keys');
-    lines.push('');
-    lines.push('### Secure API Proxy for Webapps');
-    lines.push('When building webapps that call external APIs requiring keys, **never put keys in frontend code**.');
-    lines.push('Instead, write `/workspace/web/.api-proxy.json` to configure server-side proxying:');
-    lines.push('```json');
-    lines.push('{ "routes": {');
-    lines.push('  "replicate": { "target": "https://api.replicate.com/v1", "headers": { "Authorization": "Bearer $VAULT:REPLICATE_API_TOKEN" } },');
-    lines.push('  "openai": { "target": "https://api.openai.com/v1", "headers": { "Authorization": "Bearer $VAULT:OPENAI_API_KEY" }, "methods": ["POST"] }');
-    lines.push('} }');
-    lines.push('```');
-    lines.push('Headers with `$VAULT:KEY_NAME` values are resolved server-side from the vault. Headers with `$ENV_VAR` values are resolved from env vars. Frontend calls `/api/proxy/replicate/...` instead of the real API. Keys never reach the browser.');
+    lines.push('- Raw vault reads are disabled. Never try to extract credentials into files, scripts, environment variables or chat.');
+    if (localVault) {
+      lines.push('- Standalone keys are not injected into webapp backends or resolved from $VAULT references.');
+    } else {
+      lines.push('');
+      lines.push('### Secure API Proxy for Webapps');
+      lines.push('When building webapps that call external APIs requiring keys, **never put keys in frontend code**.');
+      lines.push('Instead, write `/workspace/web/.api-proxy.json` to configure server-side proxying:');
+      lines.push('```json');
+      lines.push('{ "routes": {');
+      lines.push('  "replicate": { "target": "https://api.replicate.com/v1", "headers": { "Authorization": "Bearer $VAULT:REPLICATE_API_TOKEN" } },');
+      lines.push('  "openai": { "target": "https://api.openai.com/v1", "headers": { "Authorization": "Bearer $VAULT:OPENAI_API_KEY" }, "methods": ["POST"] }');
+      lines.push('} }');
+      lines.push('```');
+      lines.push('Headers with `$VAULT:KEY_NAME` values are resolved server-side from the vault. Headers with `$ENV_VAR` values are resolved from env vars. Frontend calls `/api/proxy/replicate/...` instead of the real API. Keys never reach the browser.');
+    }
 
     if (this.config.voice?.enabled) {
       const caps = this._pluginManager?.voiceCapabilities?.() || null;
@@ -1205,7 +1213,7 @@ function applyPromptSectionsMixin(GraphContext) {
       lines.push(`- Your voice pipeline is **active**. TTS provider: **${ttsDisplay}**. Current voice ID: \`${currentVoiceId}\`.`);
       lines.push('- To **change your voice**: use `env_manage` to set `PERSONA_TTS_VOICE` (or `SPORE_TTS_VOICE`) to a new voice ID, then the change takes effect on the next TTS call.');
       if (ttsName === 'elevenlabs') {
-        lines.push('- To **browse ElevenLabs voices**: use `web_fetch({ url: "https://api.elevenlabs.io/v1/voices", credential: "XI_API_KEY" })` or search the web for popular ElevenLabs voice IDs.');
+        if (!localVault) lines.push('- To **browse ElevenLabs voices**: use `web_fetch({ url: "https://api.elevenlabs.io/v1/voices", credential: "XI_API_KEY" })` or search the web for popular ElevenLabs voice IDs.');
         lines.push('- You can also change the TTS model via `PERSONA_TTS_MODEL` (default: eleven_turbo_v2_5) and speed via `PERSONA_TTS_SPEED` (default: 1.0).');
       }
       lines.push('- **You own your voice settings.** If a user asks you to change your voice, do it yourself — don\'t say it requires admin/infrastructure changes.');

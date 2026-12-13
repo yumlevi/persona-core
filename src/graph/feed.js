@@ -62,16 +62,17 @@ function ensureAspect(db, nodeId, nodeLabel, aspectName) {
       VALUES (?, ?, ?, ?)
     `).run(nodeId, nodeLabel, 'log', `Graph-native log node: ${nodeLabel}`);
 
-    db.prepare(`
-      INSERT OR IGNORE INTO aspects (node_id, name, weight)
+    const existing = db.prepare(
+      'SELECT id FROM aspects WHERE node_id = ? AND name = ? ORDER BY id ASC LIMIT 1'
+    ).get(nodeId, aspectName);
+    if (existing) return existing.id;
+
+    const res = db.prepare(`
+      INSERT INTO aspects (node_id, name, weight)
       VALUES (?, ?, 5)
     `).run(nodeId, aspectName);
 
-    const aspect = db.prepare(
-      'SELECT id FROM aspects WHERE node_id = ? AND name = ?'
-    ).get(nodeId, aspectName);
-
-    return aspect ? aspect.id : null;
+    return Number(res.lastInsertRowid) || null;
   } catch (e) {
     console.error('[feed] ensureAspect failed:', e.message);
     return null;
@@ -130,7 +131,16 @@ function write(line) {
   appendEntry(ACTIVITY_NODE_ID, 'Persona Activity Log', 'entries', entry, MAX_ENTRIES);
 }
 
+// NOTE: do NOT require('../workers/learner') at top level — learner.js imports
+// graph/feed.js indirectly via graph/context.js, which would create a cycle.
+// Check refusal openings locally (same patterns as workers/learner.js).
+const FEED_REFUSAL_RE = /(?:^|\n|\s)(?:sorry,?\s+i\s+can(?:'|’)?t|sorry,?\s+i\s+cannot|i\s+can(?:'|’)?t\s+(?:help|assist|fulfill|comply|build|probe|download|scrape|pull|bypass|work\s+around)\b|i\s+cannot\s+(?:help|assist|fulfill|comply|build|probe|download|scrape|pull|bypass|work\s+around)\b|i(?:'|’)?m\s+not\s+going\s+to\s+(?:pull|download|scrape|build|help|assist|rip)\b|i\s+won(?:'|’)?t\s+(?:pull|download|scrape|build|rip)\b|that(?:'|’)?s\s+(?:the\s+one\s+thing\s+i\s+won(?:'|’)?t\s+do|where\s+i\s+draw\s+the\s+line)|i(?:'|’)?ll\s+(?:pass\s+on\s+that|sit\s+out)|the\s+model\s+stopped\s+this\s+request\s+with\s+a\s+safety\s+refusal)/i;
+
 function log({ channelName, userName, userMessage, myResponse, trigger, usage, iterations }) {
+  const resp = String(myResponse || '').trim();
+  if (resp && (FEED_REFUSAL_RE.test(resp.slice(0, 320)) || /the\s+model\s+stopped\s+this\s+request\s+with\s+a\s+safety\s+refusal/i.test(resp))) {
+    return;
+  }
   const ts = new Date().toISOString();
   const userSnip = (userMessage || '').slice(0, 100).replace(/\n/g, ' ');
   const respSnip = (myResponse || '').slice(0, 100).replace(/\n/g, ' ');
